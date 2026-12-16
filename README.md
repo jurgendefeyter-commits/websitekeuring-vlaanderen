@@ -10,7 +10,7 @@ Onafhankelijke websitekeuring (QA-dienst) voor kmo's.
 
 ## Nog te doen
 
-- Telefoon invullen op `site/index.html`. Het e-mailadres voor aanvragen staat in `AANVRAAG_EMAIL` onderaan dat bestand.
+- Het e-mailadres voor aanvragen staat in `AANVRAAG_EMAIL` onderaan dat bestand.
 
 Rapporten van echte klanten horen niet in deze repo: `scantool/runs/` staat in `.gitignore`.
 
