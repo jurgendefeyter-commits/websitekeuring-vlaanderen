@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Websitekeuring · gratis rapport over uw website</title>
+<meta name="description" content="Vraag gratis een rapport over uw website aan: een samenvatting van één pagina voor u en een technisch rapport voor uw webbouwer.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1e2023);--ink:light-dark(#111,#eceef0);--mute:light-dark(#555a62,#a3a8b0);--line:light-dark(#c9ccd1,#3a3d42);--acc:#ff4f00;--acc-ink:light-dark(#c23c00,#ff7a3d);--dark:light-dark(#111,#0b0c0d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1180px;margin:0 auto;padding:0 20px}
+header .w{display:flex;justify-content:space-between;align-items:center;padding-block:18px;gap:12px;flex-wrap:wrap}
+.logo{font-weight:600;font-size:18px}.logo span{color:var(--acc)}
+header a.small{color:var(--ink);font-size:15px;text-decoration:none}header a.small:hover{color:var(--acc-ink)}
+h1,h2,h3{font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(34px,5vw,54px);letter-spacing:-.02em}
+h2{font-size:clamp(26px,3.4vw,38px);letter-spacing:-.01em;margin-bottom:14px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:64ch}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center;padding:36px 0 64px}
+.hero p.lead{font-size:18.5px;color:var(--mute);margin-top:18px}
+.pricebox{display:flex;align-items:baseline;gap:12px;margin:22px 0 6px}
+.pricebox b{font-size:46px;letter-spacing:-.02em;line-height:1}.pricebox span{color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:8px;border:0;background:var(--acc);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.btn:hover{filter:brightness(1.07)}
+.note{font-size:14px;color:var(--mute);margin-top:12px}
+.rep{background:var(--card);border-radius:14px;padding:26px;box-shadow:0 20px 50px -24px #0005;border:1px solid var(--line)}
+.rep .top{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);border-bottom:2px solid var(--ink);padding-bottom:8px}
+.score{display:flex;gap:22px;align-items:center;margin:18px 0}
+.ring{width:118px;height:118px;flex:none;border-radius:50%;background:conic-gradient(var(--acc) calc(var(--v)*1%),var(--line) 0);display:grid;place-items:center}
+.ring div{width:92px;height:92px;border-radius:50%;background:var(--card);display:grid;place-items:center;text-align:center;line-height:1}
+.ring b{font-size:36px}.ring small{display:block;font-size:12px;color:var(--mute);margin-top:3px}
+.score p{margin:0;font-size:15px}
+.cat{display:grid;grid-template-columns:110px minmax(0,1fr) 34px;gap:10px;align-items:center;font-size:14px;margin:7px 0}
+.bar{height:9px;background:var(--line);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink);border-radius:5px}
+.bar i.low{background:var(--acc)}
+.cat span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.adv{margin-top:16px;padding:12px 14px;border-left:3px solid var(--acc);background:light-dark(#fff4ee,#2a1d16);font-size:14.5px;border-radius:0 6px 6px 0}
+.adv b{display:block}
+.tag{font-size:13px;color:var(--mute);margin-top:10px}
+section{padding:64px 0}
+.dark{background:var(--dark);color:#eceef0}.dark p{color:#b3b8c0}
+.get{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
+.get div{background:#1c1e21;border-top:3px solid var(--acc);padding:22px}
+.get ul{margin:8px 0 0;padding-left:18px;color:#b3b8c0;font-size:15.5px}.get li{margin:4px 0}
+.checks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:26px}
+.checks div{background:var(--card);border-radius:10px;padding:18px;border:1px solid var(--line)}
+.checks p{font-size:15px;color:var(--mute);margin:0}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:26px}
+.steps div{padding-left:18px;border-left:3px solid var(--acc)}
+.steps .n{font-size:14px;color:var(--acc-ink);font-weight:600;display:block;margin-bottom:6px}
+.steps p{font-size:15.5px;color:var(--mute);margin:0}
+.order{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:48px;align-items:start}
+form{color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px;display:grid;gap:16px}
+label{display:grid;gap:6px;font-weight:500;font-size:15px}
+label small{font-weight:400;color:var(--mute)}
+input[type=text],input[type=url],input[type=email],textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:11px 12px;min-height:46px;width:100%}
+textarea{min-height:96px;resize:vertical}
+.chk{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px}
+.chk input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--acc)}
+.msg{padding:12px 14px;border-radius:8px;font-size:15px;display:none}
+.msg.show{display:block}.msg.ok{background:light-dark(#e9f6ec,#16261a)}.msg.warn{background:light-dark(#fff4ee,#2a1d16)}
+dl{margin:18px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;font-size:16px}dt{color:var(--mute)}dd{margin:0}
+.blank{color:var(--acc-ink)}.dark .blank{color:#ff7a3d}.dark dt{color:#b3b8c0}
+footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
+@media(max-width:960px){.hero,.order{grid-template-columns:1fr}.checks{grid-template-columns:repeat(2,minmax(0,1fr))}.get,.steps{grid-template-columns:1fr}}
+@media(max-width:560px){.checks{grid-template-columns:1fr}.cat{grid-template-columns:92px minmax(0,1fr) 30px}}
+</style></head><body>
+<header><div class="w"><div class="logo">websitekeuring<span>.</span>vlaanderen</div><a class="small" href="#aanvragen">Rapport aanvragen</a></div></header>
+
+<main>
+<div class="w hero">
+<div>
+<h1>Een eerlijk rapport over uw website</h1>
+<p class="lead">Ik test uw website als onafhankelijke kwaliteitscontroleur. U krijgt een samenvatting van één pagina in gewone taal, en een technisch rapport waarmee uw webbouwer meteen aan de slag kan.</p>
+<div class="pricebox"><b>Gratis</b><span>en vrijblijvend</span></div>
+<a class="btn" href="#aanvragen">Vraag uw gratis rapport aan</a>
+<p class="note">Ik keur alleen websites waarvan de eigenaar het zelf vraagt.</p>
+</div>
+<div class="rep" aria-label="Voorbeeld van een rapport van één pagina">
+<div class="top"><span>Websitekeuring · samenvatting</span><span>voorbeeld</span></div>
+<div class="score"><div class="ring" style="--v:84"><div><span><b>84</b><small>op 100</small></span></div></div>
+<p><b>Goed, met één dringend punt.</b><br>Het offerteformulier toont na verzenden geen bevestiging. Mogelijk komen aanvragen niet aan.</p></div>
+<div id="cats"></div>
+<div class="adv"><b>Eerst doen</b>Laat uw webbouwer het offerteformulier nakijken. Het technische rapport bevat de teststappen en het tijdstip.</div>
+<p class="tag">Fictief voorbeeld van een installateur met online offertes.</p>
+</div>
+</div>
+
+<section class="dark"><div class="w">
+<h2>Wat u krijgt</h2>
+<div class="get">
+<div><h3>Voor u: één pagina</h3><ul><li>Een score op 100 en per onderdeel</li><li>Wat het betekent voor uw klanten, in gewone taal</li><li>Wat u eerst laat doen, en door wie</li></ul></div>
+<div><h3>Voor uw webbouwer: het technische rapport</h3><ul><li>Elke bevinding met pagina, meetwaarde en tijdstip</li><li>Dode links, scriptfouten, laadtijden en beveiligingsinstellingen</li><li>Ik pas zelf niets aan: herstellen doet uw webbouwer</li></ul></div>
+</div>
+</div></section>
+
+<section><div class="w">
+<h2>Wat ik nakijk</h2>
+<p>Dezelfde vijf onderdelen staan op uw rapport, elk met een score en een korte uitleg.</p>
+<div class="checks" id="checks"></div>
+</div></section>
+
+<section style="padding-top:0"><div class="w">
+<h2>Zo gaat het</h2>
+<div class="steps">
+<div><span class="n">Stap 1</span><h3>U vraagt het aan</h3><p>Via het formulier hieronder. U bevestigt dat u over de website mag beslissen.</p></div>
+<div><span class="n">Stap 2</span><h3>Ik keur uw site</h3><p>Mijn keuringstool doorloopt uw site. Ik verstuur geen formulieren en plaats geen bestellingen, en ik kijk elke melding zelf na.</p></div>
+<div><span class="n">Stap 3</span><h3>U krijgt het rapport</h3><p>Per e-mail. Vragen over het rapport mag u altijd stellen, en u zit nergens aan vast.</p></div>
+</div>
+</div></section>
+
+<section class="dark" id="aanvragen"><div class="w order">
+<div>
+<h2>Vraag uw gratis rapport aan</h2>
+<p>Vul het adres van uw website in en laat weten wat voor u het belangrijkst is, bijvoorbeeld een offerteformulier of de webshop. Ik bevestig uw aanvraag per e-mail.</p>
+<dl>
+<dt>E-mail</dt><dd class="blank">nog in te vullen</dd>
+<dt>Telefoon</dt><dd class="blank">nog in te vullen</dd>
+</dl>
+</div>
+<form id="f" novalidate>
+<label>Adres van uw website<input type="url" name="website" placeholder="https://www.uwzaak.be" required></label>
+<label>Uw naam<input type="text" name="naam" autocomplete="name" required></label>
+<label>Uw e-mailadres<input type="email" name="email" autocomplete="email" required></label>
+<label>Wat is voor u het belangrijkst? <small>Optioneel</small><textarea name="opmerking" placeholder="Bijvoorbeeld: het contactformulier en de reservatiepagina"></textarea></label>
+<label class="chk"><input type="checkbox" name="toestemming" required><span>Ik ben eigenaar van deze website of mag erover beslissen, en ik geef toestemming om ze te keuren.</span></label>
+<label class="chk"><input type="checkbox" name="akkoord" required><span>Ik begrijp dat het rapport gratis is en geen veiligheidsgarantie geeft.</span></label>
+<div class="msg" id="m" role="status"></div>
+<button class="btn" type="submit">Gratis rapport aanvragen</button>
+</form>
+</div></section>
+</main>
+
+<footer><div class="w">Websitekeuring is een zelfstandige QA-dienst. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en het rapport geeft geen veiligheidsgarantie.</div></footer>
+
+<script>{
+// Vul hier het e-mailadres in waarop aanvragen moeten binnenkomen.
+const AANVRAAG_EMAIL = '';
+
+const cats=[['Klantervaring',90],['Werking',55],['Veiligheid',80],['Snelheid',95],['Vindbaarheid',100]];
+document.getElementById('cats').innerHTML=cats.map(([n,v])=>`<div class="cat"><span>${n}</span><div class="bar"><i class="${v<70?'low':''}" style="width:${v}%"></i></div><span>${v}</span></div>`).join('');
+const checks=[['Klantervaring','Werken knoppen, links en afbeeldingen zoals een bezoeker verwacht?'],['Werking','Openen de belangrijkste pagina’s, formulieren en knoppen zonder fouten?'],['Veiligheid','Zijn de zichtbare beveiligingsinstellingen en het certificaat in orde?'],['Snelheid','Laden de pagina’s snel genoeg, ook op een gsm?'],['Vindbaarheid','Kunnen zoekmachines uw pagina’s goed lezen en tonen?']];
+document.getElementById('checks').innerHTML=checks.map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join('');
+
+const f=document.getElementById('f'),m=document.getElementById('m');
+const say=(t,k)=>{m.textContent=t;m.className='msg show '+k;};
+f.addEventListener('submit',e=>{
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(f));
+  if(!f.checkValidity()){
+    const bad=[...f.elements].find(x=>x.willValidate&&!x.checkValidity());
+    say(bad&&bad.type==='checkbox'?'Vink beide vakjes aan om verder te gaan.':'Vul het adres van uw website, uw naam en een geldig e-mailadres in.','warn');
+    bad&&bad.focus();return;
+  }
+  if(!AANVRAAG_EMAIL){say('Aanvragen via deze pagina kan binnenkort. Probeer het later nog eens.','warn');return;}
+  const body=`Website: ${d.website}\nNaam: ${d.naam}\nE-mail: ${d.email}\nBelangrijkst: ${d.opmerking||'-'}\n\nIk ben eigenaar of mag over de website beslissen en geef toestemming om ze te keuren.\nIk begrijp dat het rapport gratis is en geen veiligheidsgarantie geeft.`;
+  location.href=`mailto:${AANVRAAG_EMAIL}?subject=${encodeURIComponent('Aanvraag gratis websiterapport: '+d.website)}&body=${encodeURIComponent(body)}`;
+  say('Uw e-mailprogramma opent met uw aanvraag. Verstuur die e-mail, dan bevestig ik uw aanvraag.','ok');
+});
+}</script>
+</body></html>

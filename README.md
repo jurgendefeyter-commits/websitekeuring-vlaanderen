@@ -4,12 +4,13 @@ Onafhankelijke websitekeuring (QA-dienst) voor kmo's.
 
 ## Inhoud
 
-- `site/` – de aanbodpagina (statische HTML, één bestand). Open `site/index.html` in een browser of zet de map op een statische host.
+- `site/` – de huidige site: aanvraagpagina voor een gratis websiterapport (statische HTML, één bestand).
+- `archive/aanbod-v1/` – de vorige aanbodpagina (gratis screening, herkeuring, kwartaalcontrole, QA op maat), ook bewaard als git-tag `aanbod-v1`.
 - `scantool/` – de keuringstool (Node.js + Playwright) die een site doorloopt en een Nederlandstalig rapport en een samenvatting van één pagina maakt. Zie `scantool/README.md`.
 
 ## Nog te doen
 
-- E-mail, telefoon en ondernemingsnummer invullen op de aanbodpagina (staan nu op "nog in te vullen").
+- E-mail en telefoon invullen op `site/index.html`, en het e-mailadres voor aanvragen in `AANVRAAG_EMAIL` onderaan dat bestand.
 
 Rapporten van echte klanten horen niet in deze repo: `scantool/runs/` staat in `.gitignore`.
 
