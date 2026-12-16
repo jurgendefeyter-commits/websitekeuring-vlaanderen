@@ -5,7 +5,7 @@ Onafhankelijke websitekeuring (QA-dienst) voor kmo's.
 ## Inhoud
 
 - `site/` – de huidige site: aanvraagpagina voor een gratis websiterapport (statische HTML, één bestand).
-- `archive/aanbod-v1/` – de vorige aanbodpagina (gratis screening, herkeuring, kwartaalcontrole, QA op maat), ook bewaard als git-tag `aanbod-v1`.
+- `archive/aanbod-v1/` – de vorige aanbodpagina (gratis screening, herkeuring, kwartaalcontrole, QA op maat), ook bewaard als branch `archief-aanbod-v1` (de volledige repo zoals ze toen online stond).
 - `scantool/` – de keuringstool (Node.js + Playwright) die een site doorloopt en een Nederlandstalig rapport en een samenvatting van één pagina maakt. Zie `scantool/README.md`.
 
 ## Nog te doen
