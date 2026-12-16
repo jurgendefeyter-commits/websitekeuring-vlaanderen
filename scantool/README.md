@@ -1,0 +1,72 @@
+# Websitekeuring demo
+
+Een eenvoudige, werkende demo van de Websitekeuring uit de conceptnota:
+
+1. **Scan**: vindt alle pagina's van een site (sitemap.xml + interne links, respecteert robots.txt) en controleert per pagina de HTTP-status, dode links, ontbrekende afbeeldingen, scriptfouten, laadtijd, gemengde inhoud, beveiligingsheaders, certificaat en de doorverwijzing naar https.
+2. **Testcases**: leidt uit de scan automatisch de klantprocessen af die het testen waard zijn (menu, contact- en nieuwsbriefformulieren, zoekfunctie, login, bestel- of reserveerknoppen, contactgegevens) en kiest de drie belangrijkste die veilig te automatiseren zijn.
+3. **Playwright-tests**: voert die drie cases uit (`tests/keuring.spec.js`).
+4. **Rapport**: een Nederlandstalig HTML-rapport met een samenvatting voor de zaakvoerder en meetgegevens voor de webbouwer. Een volgende run op dezelfde site toont per bevinding of ze **nieuw**, **open** of **hersteld** is (herkeuring).
+
+**Veiligheid**: de scan en de tests blokkeren elk verzoek dat geen GET is. Er worden nooit formulieren echt verstuurd, nooit bestellingen geplaatst en nooit gegevens gewijzigd. Scan alleen sites waarvoor je toestemming hebt van de eigenaar.
+
+## Installeren
+
+Nodig: Node.js 18 of nieuwer.
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+## Een keuring uitvoeren
+
+```bash
+npm run keuring -- https://www.voorbeeld.be/
+```
+
+Opties:
+
+- `--max-paginas 100`: maximum aantal pagina's (standaard 100)
+- `--vertraging 300`: wachttijd in milliseconden tussen pagina's, om de site niet te belasten
+- `--extern`: controleer ook links naar andere websites
+- Passieve securitycontroles (altijd): verouderde PHP en JS-bibliotheken, zichtbare versies, cookievlaggen, gevoelige bestanden (.env, .git, backups, logs), mapinhoud, inlogpagina's, WordPress-gebruikerslijst en XML-RPC, SPF en DMARC. Alleen GET/HEAD, nooit inloggen, nooit formulieren, nooit taakpagina's openen. Los uit te voeren: `node src/security.js runs/<domein>/<tijdstip>`
+- `--per-sectie 25`: steekproef, hoogstens zoveel pagina's per sectie (bv. /product/), handig voor grote webshops
+
+Het resultaat staat in `runs/<domein>/<tijdstip>/`:
+
+- `samenvatting.pdf` en `samenvatting.html`: rapport van 1 pagina voor de zaakvoerder, met een totaalscore, scores per categorie (klantcontact, werking, veiligheid, snelheid, vindbaarheid), wat goed is, en per probleem een oplossing en wie het moet oplossen
+- `rapport.html`: het technische keuringsrapport
+- `scan.json`, `testcases.json`, `testresultaten.json`, `bevindingen.json`: de ruwe gegevens
+- `playwright/`: screenshots van mislukte tests
+
+Voer dezelfde opdracht later opnieuw uit: het rapport vergelijkt dan automatisch met de vorige keuring.
+
+## Demo met de lokale testsite
+
+`testsite/server.js` is een kleine verenigingssite met bewuste fouten (dode link, ontbrekende afbeelding, scriptfout, trage pagina, contactformulier zonder controle, ontbrekende beveiligingsheaders).
+
+```bash
+npm run testsite                          # terminal 1: site met fouten
+npm run keuring -- http://localhost:4321/ # terminal 2: eerste keuring
+# stop de testsite, start de herstelde versie:
+npm run testsite:hersteld
+npm run keuring -- http://localhost:4321/ # herkeuring: toont wat hersteld is
+```
+
+## Structuur
+
+| Bestand | Rol |
+|---|---|
+| `src/scan.js` | crawler en technische controles |
+| `src/identify.js` | testcases afleiden en de drie te automatiseren kiezen |
+| `tests/keuring.spec.js` | de Playwright-tests per type case |
+| `src/findings.js` | bevindingen met prioriteit en vergelijking met de vorige keuring |
+| `src/report.js` | het technische HTML-rapport |
+| `src/summary.js` | de samenvatting van 1 pagina: scores, advies en wie het oplost |
+| `src/keuring.js` | voert alle stappen na elkaar uit |
+
+## Nog niet in deze demo
+
+- AI-samenvatting van de impact (de teksten zijn nu vaste regels per type fout)
+- Echte formulierinzending of bestelproces testen (vraagt een testadres of testmodus van de eigenaar)
+- Planning (wekelijkse of maandelijkse runs) en meldingen

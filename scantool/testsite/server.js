@@ -1,0 +1,55 @@
+// Lokale testsite met bewuste fouten. FIXED=1 start de "herstelde" versie.
+const http = require('http');
+const FIXED = process.env.FIXED === '1';
+const PORT = Number(process.env.PORT || 4321);
+
+const nav = `<nav><a href="/">Home</a> <a href="/over-ons">Over ons</a> <a href="/agenda">Agenda</a>
+<a href="/contact">Contact</a> ${FIXED ? '' : '<a href="/nieuws">Nieuws</a>'}</nav>
+<form action="/zoeken" method="get" role="search"><input type="search" name="q" placeholder="Zoeken"><button>Zoek</button></form>`;
+const page = (title, body) => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>${title}</title></head>
+<body>${FIXED ? '' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script>"}${nav}<main><h1>${title}</h1>${body}</main><footer>info@testsite.local · 09 123 45 67</footer></body></html>`;
+
+const events = ['Kerstconcert', 'Nieuwjaarsreceptie', 'Lenteconcert'];
+const routes = {
+  '/': () => page('Welkom bij de testvereniging', `<p>Wij spelen muziek.</p>
+    <img src="/img/logo.png" alt="logo"> ${FIXED ? '' : '<img src="/img/groepsfoto.jpg" alt="groepsfoto">'}
+    <p><a href="/agenda">Bekijk de agenda</a></p>`),
+  '/over-ons': () => page('Over ons', `<p>Opgericht in 1900.</p><p><a href="/bestuur">Ons bestuur</a></p>
+    ${FIXED ? '' : '<p><a href="/oude-pagina">Geschiedenis</a></p>'}`),
+  '/bestuur': () => page('Bestuur', '<p>Voorzitter, secretaris, penningmeester.</p>'),
+  '/agenda': () => page('Agenda', `<ul>${events.map(e => `<li>${e}</li>`).join('')}</ul>
+    ${FIXED ? '' : '<script>window.agendaWidget.render()</script>'}`),
+  '/nieuws': () => page('Nieuws', '<p>Laatste nieuws.</p>'),
+  '/contact': () => page('Contact', `<form id="contact" action="/verzend" method="post" ${FIXED ? '' : 'novalidate'}>
+    <label>Naam <input name="naam" ${FIXED ? 'required' : ''}></label>
+    <label>E-mail <input type="email" name="email" ${FIXED ? 'required' : ''}></label>
+    <label>Bericht <textarea name="bericht" ${FIXED ? 'required' : ''}></textarea></label>
+    <button type="submit">Verstuur</button></form>`),
+  '/zoeken': (u) => { const q = (u.searchParams.get('q') || '').toLowerCase();
+    const hits = events.filter(e => e.toLowerCase().includes(q));
+    return page('Zoekresultaten', hits.length ? `<ul class="results">${hits.map(h => `<li>${h}</li>`).join('')}</ul>` : '<p>Geen resultaten</p>'); },
+  '/verzend': () => FIXED ? page('Bedankt', '<p>Uw bericht is verzonden.</p>') : null, // kapot: 500
+};
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+
+http.createServer((req, res) => {
+  const u = new URL(req.url, `http://localhost:${PORT}`);
+  const send = (code, body, type = 'text/html; charset=utf-8') => {
+    const h = { 'Content-Type': type };
+    if (!FIXED) Object.assign(h, { 'X-Powered-By': 'PHP/7.4.33', 'Set-Cookie': 'PHPSESSID=abc123; Path=/' });
+    if (FIXED) Object.assign(h, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN' });
+    res.writeHead(code, h); res.end(body);
+  };
+  if (u.pathname === '/robots.txt') return send(200, 'User-agent: *\nDisallow: /beheer\n', 'text/plain');
+  if (u.pathname === '/sitemap.xml') return send(200, `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    ${['/', '/over-ons', '/agenda', '/contact'].map(p => `<url><loc>http://localhost:${PORT}${p}</loc></url>`).join('')}</urlset>`, 'application/xml');
+  if (!FIXED && u.pathname === '/.env') return send(200, 'APP_ENV=production\nDB_PASSWORD=geheim\n', 'text/plain');
+  if (!FIXED && u.pathname === '/files/') return send(200, '<html><head><title>Index of /files</title></head><body><h1>Index of /files</h1><a href="offerte.pdf">offerte.pdf</a></body></html>');
+  if (u.pathname === '/img/logo.png') return send(200, png, 'image/png');
+  const r = routes[u.pathname];
+  if (req.method === 'POST' && u.pathname === '/verzend' && !FIXED) return send(500, 'Internal Server Error', 'text/plain');
+  if (!r) return send(404, page('Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
+  const body = r(u);
+  const delay = (!FIXED && u.pathname === '/over-ons') ? 3500 : 0; // trage pagina
+  setTimeout(() => send(body ? 200 : 500, body || 'Error'), delay);
+}).listen(PORT, () => console.log(`Testsite ${FIXED ? '(hersteld)' : '(met fouten)'} op http://localhost:${PORT}`));

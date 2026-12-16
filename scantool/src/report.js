@@ -1,0 +1,88 @@
+// Stap 4: Nederlandstalig HTML-rapport (zaakvoerder + webbouwer).
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = (iso) => new Date(iso).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long', timeStyle: 'short' });
+const badge = (p) => `<span class="b b-${p.replace(' ', '-')}">${esc(p)}</span>`;
+const st = (s) => `<span class="s s-${s}">${esc(s)}</span>`;
+
+function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [] }) {
+  const o = scan.origin; const cur = compared.current; const fixed = compared.fixed;
+  const n = (p) => cur.filter((f) => f.prioriteit === p).length;
+  const okPages = scan.pages.filter((p) => p.status && p.status < 400).length;
+  const avg = Math.round(scan.pages.reduce((a, p) => a + (p.loadMs || 0), 0) / Math.max(1, scan.pages.length));
+  const auto = cases.filter((c) => c.geautomatiseerd);
+  const passed = tests.filter((t) => t.status === 'passed').length; const judged = tests.filter((t) => t.status !== 'skipped').length;
+
+  return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Websitekeuring ${esc(new URL(o).hostname)}</title><style>
+:root{--ink:#1d2433;--mute:#5b6475;--line:#e3e6ec;--bg:#f7f8fa;--accent:#1f5f8b}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:1040px;margin:0 auto;padding:32px 20px 64px}header.top{border-bottom:3px solid var(--accent);padding-bottom:12px;margin-bottom:24px}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}h1{margin:4px 0 2px;font-size:28px}h2{margin:36px 0 10px;font-size:20px}
+.meta{color:var(--mute);font-size:14px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}.card .v{font-size:26px;font-weight:650}.card .l{color:var(--mute);font-size:13px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}
+th,td{text-align:left;min-width:70px;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#eef1f5;font-weight:600;font-size:13px}
+tr:last-child td{border-bottom:0}code,.mono{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
+.b,.s{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.b-hoog{background:#fde2e1;color:#9b1c1c}.b-middel{background:#fdefd8;color:#8a4b00}.b-laag{background:#e6eef7;color:#1f4f7a}.b-te-beoordelen{background:#eceef2;color:#4a5160}
+.s-nieuw{background:#fde2e1;color:#9b1c1c}.s-open{background:#fdefd8;color:#8a4b00}.s-hersteld{background:#dcf3e3;color:#1c6b3a}.s-gevonden{background:#eceef2;color:#4a5160}
+.ok{color:#1c6b3a;font-weight:600}.nok{color:#9b1c1c;font-weight:600}.note{background:#fff;border-left:4px solid var(--accent);padding:12px 16px;border-radius:4px;color:var(--mute);font-size:14px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}img.shot{max-width:100%;border:1px solid var(--line);margin-top:6px}
+</style></head><body><main>
+<header class="top"><div class="eyebrow">Websitekeuring · ${previousRun ? 'herkeuring' : 'eerste keuring'}</div>
+<h1>${esc(new URL(o).hostname)}</h1><div class="meta"><a href="samenvatting.pdf">Samenvatting voor de zaakvoerder (1 pagina, PDF)</a></div><div class="meta">Gecontroleerd op ${fmt(scan.scannedAt)}${previousRun ? ` · vergeleken met keuring van ${fmt(previousRun)}` : ''}</div></header>
+
+<div class="cards">
+<div class="card"><div class="v">${scan.pages.length}</div><div class="l">pagina's gescand${scan.truncated ? ` (limiet ${scan.maxPages} bereikt)` : ''}</div></div>
+<div class="card"><div class="v" style="color:#9b1c1c">${n('hoog')}</div><div class="l">hoge prioriteit</div></div>
+<div class="card"><div class="v" style="color:#8a4b00">${n('middel')}</div><div class="l">middel</div></div>
+<div class="card"><div class="v">${n('laag') + n('te beoordelen')}</div><div class="l">laag of te beoordelen</div></div>
+<div class="card"><div class="v">${passed}/${judged}</div><div class="l">klantprocessen geslaagd${judged < tests.length ? ` (${tests.length - judged} niet te beoordelen)` : ''}</div></div>
+${previousRun ? `<div class="card"><div class="v" style="color:#1c6b3a">${fixed.length}</div><div class="l">hersteld sinds vorige keer</div></div>` : ''}
+</div>
+
+<h2>Samenvatting voor de zaakvoerder</h2>
+${cur.length ? `<table><tr><th>Prioriteit</th><th>Wat er aan de hand is</th><th>Pagina</th><th>Status</th></tr>
+${cur.map((f) => `<tr><td>${badge(f.prioriteit)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st(f.status)}</td></tr>`).join('')}
+${fixed.map((f) => `<tr><td>${badge(f.prioriteit)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st('hersteld')}</td></tr>`).join('')}</table>`
+    : '<p class="ok">Binnen de afgesproken controles werden geen problemen gevonden.</p>'}
+
+<h2>Geteste klantprocessen</h2>
+<table><tr><th>Case</th><th>Wat werd getest</th><th>Resultaat</th></tr>
+${auto.map((c) => { const t = tests.find((t) => t.id === c.id); const ok = t?.status === 'passed';
+    return `<tr><td class="mono">${c.id}</td><td><b>${esc(c.titel)}</b><br><span class="meta">${esc(c.pagina?.replace(o, '') || '/')} · ${esc(c.waarom)}</span>
+    ${t?.steps?.length ? `<details><summary>${t.steps.length} stappen</summary><ul>${t.steps.map((s) => `<li class="${s.ok ? '' : 'nok'}">${esc(s.title)}</li>`).join('')}</ul></details>` : ''}</td>
+    <td>${t?.status === 'skipped' ? `<b>Niet te beoordelen</b><br><span class="meta">${esc((t.notes || []).join(' '))}</span>` : t ? (ok ? '<span class="ok">Geslaagd</span>' : `<span class="nok">Mislukt</span><br><span class="meta">${esc(t.errors.join(' '))}</span>`) : 'Niet uitgevoerd'}</td></tr>`; }).join('')}
+</table>
+
+<h2>Voor de webbouwer</h2>
+${[...cur, ...fixed].length ? `<table><tr><th>Categorie</th><th>Pagina</th><th>Meetgegevens</th><th>Status</th></tr>
+${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}<br>${badge(f.prioriteit)}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>
+${f.screenshot ? `<details><summary>Screenshot</summary><img class="shot" src="${esc(f.screenshot)}" alt="screenshot"></details>` : ''}</td><td>${st(f.status)}</td></tr>`).join('')}</table>` : '<p>Geen meldingen.</p>'}
+
+<h2>Voorgestelde testcases</h2>
+<p class="meta">Automatisch afgeleid uit de scan. De drie belangrijkste automatiseerbare cases werden uitgevoerd; de rest vraagt een afspraak met de eigenaar.</p>
+<table><tr><th>Case</th><th>Prioriteit</th><th>Testcase</th><th>Waarom</th><th>Uitgevoerd</th></tr>
+${cases.map((c) => `<tr><td class="mono">${c.id}</td><td>${badge(c.prioriteit)}</td><td>${esc(c.titel)}<br><span class="mono meta">${esc(c.pagina?.replace(o, '') || '/')}</span></td><td>${esc(c.waarom)}</td>
+<td>${c.geautomatiseerd ? 'Ja' : c.automatiseerbaar ? 'Kan' : 'Na afspraak'}</td></tr>`).join('')}</table>
+
+<h2>Technische gegevens</h2>
+<div class="cards">
+<div class="card"><div class="v">${okPages}</div><div class="l">pagina's zonder fout</div></div>
+<div class="card"><div class="v">${(avg / 1000).toFixed(1)} s</div><div class="l">gemiddelde laadtijd</div></div>
+<div class="card"><div class="v">${scan.linkChecks.length}</div><div class="l">unieke links gecontroleerd</div></div>
+<div class="card"><div class="v">${scan.cert?.viaProxy ? '–' : scan.cert?.daysLeft ?? '–'}</div><div class="l">dagen geldig certificaat</div></div>
+</div>
+<details><summary>Alle gescande pagina's (${scan.pages.length})</summary><table><tr><th>Pagina</th><th>Status</th><th>Laadtijd</th><th>Titel</th></tr>
+${scan.pages.map((p) => `<tr><td class="mono">${esc(p.url.replace(o, '') || '/')}</td><td>${p.status || 'fout'}</td><td>${p.loadMs} ms</td><td>${esc(p.title)}</td></tr>`).join('')}</table></details>
+
+${unchecked.length || scan.cert?.viaProxy ? `<h2>Niet gecontroleerd</h2><p class="note">${unchecked.length ? `Deze externe diensten waren niet bereikbaar vanaf de meetlocatie en werden daarom niet beoordeeld: ${esc(unchecked.join(', '))}. ` : ''}${scan.cert?.viaProxy ? 'Het certificaat kon vanaf de meetlocatie niet betrouwbaar gelezen worden (verbinding via een proxy). ' : ''}Laadtijden zijn gemeten vanuit een datacenter en kunnen afwijken van wat bezoekers ervaren.</p>` : ''}
+
+<h2>Wat deze keuring wel en niet aantoont</h2>
+<p class="note">Een waarschuwing is geen bewijs van een beveiligingslek. Deze keuring meldt uitsluitend wat binnen de afgesproken controles zichtbaar was. Ze wijzigt geen code, verstuurt geen formulieren, biedt geen herstellingen aan en geeft geen veiligheidsgarantie.
+${Object.keys(scan.steekproef || {}).length ? ` Steekproef: per sectie werden hoogstens ${scan.sectionCap} pagina's bekeken; overgeslagen: ${esc(Object.entries(scan.steekproef).map(([k, v]) => `/${k}/ (${v})`).join(', '))}.` : ''}
+${scan.robotsDisallow.length ? ` Volgens robots.txt werden deze paden overgeslagen: ${esc(scan.robotsDisallow.join(', '))}.` : ''}</p>
+</main></body></html>`;
+}
+
+module.exports = { renderReport };

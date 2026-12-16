@@ -1,0 +1,213 @@
+// Stap 1: volledige scan van een website met Playwright.
+// Volgt alleen interne links, respecteert robots.txt, verstuurt nooit formulieren.
+const { chromium, request: pwRequest } = require('playwright');
+const tls = require('tls');
+
+const UA = 'Websitekeuring-demo/0.1 (+toestemming eigenaar)';
+// Webshop-veiligheid: links die iets in een mandje leggen, afrekenen, inloggen of uitloggen worden niet gevolgd.
+const SKIP_ACTION = /([?&](add-to-cart|add_to_cart|remove_item|action|wc-ajax|logout|empty-cart|orderby|filter_|min_price|max_price)=)|\/(cart|winkelmand|winkelwagen|checkout|afrekenen|kassa|my-account|mijn-account|account|login|inloggen|wp-admin|wp-login\.php|wp-json|feed)(\/|$)/i;
+// Interne taakpagina's (cron, import, synchronisatie) worden niet geopend: een bezoek kan een zware taak starten.
+const SKIP_TASK = /(cron|wp-cron|sync|import)[-_./]?/i;
+const SKIP_EXT = /\.(pdf|jpe?g|png|gif|webp|svg|zip|docx?|xlsx?|pptx?|mp3|mp4|mov|ics|xml)$/i;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function normalize(href, base) {
+  try {
+    const u = new URL(href, base);
+    if (!/^https?:$/.test(u.protocol)) return null;
+    u.hash = '';
+    return u.toString();
+  } catch { return null; }
+}
+
+async function robotsRules(api, origin) {
+  try {
+    const res = await api.get(origin + '/robots.txt', { timeout: 10000 });
+    if (!res.ok()) return { rules: [], sitemaps: [] };
+    const rules = []; const sitemaps = []; let applies = false;
+    for (const raw of (await res.text()).split('\n')) {
+      const line = raw.split('#')[0].trim(); const [k, ...v] = line.split(':'); const val = v.join(':').trim();
+      if (/^sitemap$/i.test(k) && val) sitemaps.push(val);
+      if (/^user-agent$/i.test(k)) applies = val === '*';
+      else if (applies && /^disallow$/i.test(k) && val) rules.push(val);
+    }
+    return { rules, sitemaps };
+  } catch { return { rules: [], sitemaps: [] }; }
+}
+
+async function sitemapUrls(api, origin, listed, report) {
+  const found = new Set(); const queue = [...new Set([...listed, origin + '/sitemap.xml'])];
+  while (queue.length && found.size < 2000) {
+    const sm = queue.shift();
+    try {
+      const res = await api.get(sm, { timeout: 15000 });
+      const xml = res.ok() ? await res.text() : '';
+      const isXml = /<(urlset|sitemapindex)/i.test(xml);
+      report.push({ url: sm, status: res.status(), ok: res.ok() && isXml, listedInRobots: listed.includes(sm) });
+      if (!isXml) continue;
+      const locs = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+      if (/<sitemapindex/i.test(xml)) queue.push(...locs.slice(0, 20)); else locs.forEach((l) => found.add(l));
+    } catch (e) { report.push({ url: sm, status: 0, ok: false, error: e.message.split('\n')[0], listedInRobots: listed.includes(sm) }); }
+  }
+  return [...found];
+}
+
+function certInfo(host) {
+  return new Promise((resolve) => {
+    const s = tls.connect({ host, port: 443, servername: host, timeout: 10000 }, () => {
+      const c = s.getPeerCertificate(); s.end();
+      const validTo = new Date(c.valid_to);
+      resolve({ host, issuer: c.issuer && (c.issuer.O || c.issuer.CN), validTo: validTo.toISOString(),
+        daysLeft: Math.floor((validTo - Date.now()) / 86400000), authorized: s.authorized });
+    });
+    s.on('error', (e) => resolve({ host, error: e.message }));
+    s.on('timeout', () => { s.destroy(); resolve({ host, error: 'timeout' }); });
+  });
+}
+
+function detectPlatform(t) {
+  const P = [[/myportfolio\.com/i, 'Adobe Portfolio', true], [/wixstatic|wix\.com/i, 'Wix', true], [/squarespace/i, 'Squarespace', true], [/shopify/i, 'Shopify', true],
+    [/webflow/i, 'Webflow', true], [/wp-content|wordpress/i, 'WordPress', false], [/joomla|\/media\/com_/i, 'Joomla', false], [/drupal/i, 'Drupal', false]];
+  const m = P.find(([re]) => re.test(t)); return m ? { naam: m[1], gehost: m[2] } : null;
+}
+
+async function scan(startUrl, opts = {}) {
+  const maxPages = opts.maxPages || 100;
+  const delay = opts.delayMs ?? 300;
+  const start = new URL(startUrl); const origin = start.origin;
+  const proxyUrl = /^(localhost|127\.|\[::1\])/.test(new URL(startUrl).hostname) ? null : (process.env.HTTPS_PROXY || process.env.https_proxy);
+  const api = await pwRequest.newContext({ userAgent: UA, ignoreHTTPSErrors: true, ...(proxyUrl ? { proxy: { server: proxyUrl } } : {}) });
+  const robots = await robotsRules(api, origin); const disallow = robots.rules;
+  const bare = (h) => h.replace(/^www\./, '');
+  // www.domein.be en domein.be gelden als dezelfde site; links worden naar het startdomein herschreven.
+  const sameSite = (u) => { const x = new URL(u); if (x.host !== start.host && bare(x.host) === bare(start.host) && x.protocol === start.protocol) x.host = start.host; return x.toString(); };
+  const taskPages = new Set();
+  const allowed = (url) => { const u = new URL(url); if (u.origin === origin && SKIP_TASK.test(u.pathname)) { taskPages.add(u.toString()); return false; } return u.origin === origin && !disallow.some((d) => u.pathname.startsWith(d)) && !SKIP_EXT.test(u.pathname) && !SKIP_ACTION.test(u.pathname + u.search); };
+
+  const sitemapReport = [];
+  const sitemap = (await sitemapUrls(api, origin, robots.sitemaps, sitemapReport)).map(sameSite).filter((u) => { try { return allowed(u); } catch { return false; } });
+  const seen = new Set([normalize(startUrl), ...sitemap.map((u) => normalize(u)).filter(Boolean)]); const queue = [...seen];
+  const sectionCap = opts.sectionCap || 25; const sectionCount = new Map(); const skippedBySection = new Map();
+  const linkRefs = new Map(); // doel -> [{from, text}]
+  const pages = [];
+
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ userAgent: UA, ignoreHTTPSErrors: true });
+  // Veiligheid: de scan doet alleen GET-verzoeken.
+  await context.route('**/*', (route) => (route.request().method() === 'GET' || route.request().method() === 'HEAD') ? route.continue() : route.abort());
+
+  while (queue.length && pages.length < maxPages) {
+    const url = queue.shift();
+    const page = await context.newPage();
+    const rec = { url, consoleErrors: [], pageErrors: [], failedResources: [], mixedContent: [] };
+    page.on('console', (m) => { if (m.type() === 'error') rec.consoleErrors.push(m.text().slice(0, 300)); });
+    page.on('pageerror', (e) => rec.pageErrors.push(String(e.message).slice(0, 300)));
+    page.on('response', (r) => {
+      const req = r.request();
+      if (req.isNavigationRequest() && req.frame() === page.mainFrame()) return;
+      if (r.status() >= 400) rec.failedResources.push({ url: r.url(), status: r.status(), type: req.resourceType() });
+    });
+    page.on('requestfailed', (req) => { if (!/ERR_ABORTED/.test(req.failure()?.errorText || '')) rec.failedResources.push({ url: req.url(), status: 0, type: req.resourceType(), error: req.failure()?.errorText }); });
+    page.on('request', (req) => { if (start.protocol === 'https:' && req.url().startsWith('http://')) rec.mixedContent.push(req.url()); });
+
+    const t0 = Date.now();
+    try {
+      const res = await page.goto(url, { waitUntil: 'load', timeout: 30000 });
+      rec.loadMs = Date.now() - t0;
+      rec.status = res ? res.status() : 0;
+      rec.finalUrl = page.url();
+      if (pages.length === 0 && res) rec.headers = await res.allHeaders();
+      await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => {});
+      const info = await page.evaluate(() => {
+        const txt = (el) => (el.innerText || el.value || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+        const inNav = (el) => !!el.closest('nav, header, [role=navigation]');
+        return {
+          title: document.title,
+          h1: [...document.querySelectorAll('h1')].map(txt).slice(0, 3),
+          links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: txt(a), nav: inNav(a) })),
+          images: [...document.querySelectorAll('img')].map((i) => ({ src: i.currentSrc || i.src, broken: i.complete && i.naturalWidth === 0 && i.loading !== 'lazy' && !!(i.currentSrc || i.src), alt: i.getAttribute('alt') })),
+          forms: [...document.querySelectorAll('form')].map((f, idx) => ({
+            index: idx, id: f.id || null, cls: f.className || '', action: f.getAttribute('action') || '', method: (f.getAttribute('method') || 'get').toLowerCase(),
+            role: f.getAttribute('role'), novalidate: f.noValidate,
+            fields: [...f.querySelectorAll('input, textarea, select')].filter((e) => !['hidden', 'submit', 'button'].includes(e.type))
+              .map((e) => ({ tag: e.tagName.toLowerCase(), type: e.type, name: e.name || e.id || '', required: e.required || e.getAttribute('aria-required') === 'true' })),
+            submitText: txt(f.querySelector('button, input[type=submit]') || f),
+          })),
+          buttons: [...document.querySelectorAll('button, a.button, [role=button], input[type=submit]')].map(txt).filter(Boolean).slice(0, 50),
+          hasTel: !!document.querySelector('a[href^="tel:"]') || /(\+32|0\d{1,2})[\s./]?\d{2,3}[\s./]?\d{2}[\s./]?\d{2}/.test(document.body.innerText),
+          hasMail: !!document.querySelector('a[href^="mailto:"]') || /[\w.-]+@[\w-]+\.[\w.]+/.test(document.body.innerText),
+          words: document.body.innerText.trim().split(/\s+/).filter(Boolean).length,
+          generator: document.querySelector('meta[name=generator]')?.content || '',
+          html: [...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).join(' ').slice(0, 5000),
+        };
+      });
+      if (pages.length === 0) rec.platform = detectPlatform(info.generator + ' ' + info.html);
+      Object.assign(rec, { title: info.title, h1: info.h1, images: info.images, forms: info.forms, buttons: info.buttons, hasTel: info.hasTel, hasMail: info.hasMail, words: info.words });
+      rec.navLinks = info.links.filter((l) => l.nav).map((l) => ({ href: normalize(l.href), text: l.text })).filter((l) => l.href);
+      rec.links = [];
+      // Links op een foutpagina (404, 500) worden niet gevolgd: die horen niet bij de echte site.
+      for (const l of (rec.status < 400 ? info.links : [])) {
+        let n = normalize(l.href, url); if (!n) continue; n = sameSite(n);
+        rec.links.push(n);
+        if (!linkRefs.has(n)) linkRefs.set(n, []);
+        if (linkRefs.get(n).length < 5) linkRefs.get(n).push({ from: url, text: l.text });
+        if (!seen.has(n) && allowed(n)) {
+          seen.add(n);
+          // Steekproef: per sectie (eerste padsegment, bv. /product/) hoogstens sectionCap pagina's.
+          const sec = new URL(n).pathname.split('/')[1] || '';
+          const cnt = (sectionCount.get(sec) || 0) + 1; sectionCount.set(sec, cnt);
+          if (sec && cnt > sectionCap) { skippedBySection.set(sec, (skippedBySection.get(sec) || 0) + 1); continue; }
+          queue.push(n);
+        }
+      }
+      rec.links = [...new Set(rec.links)];
+    } catch (e) {
+      rec.loadMs = Date.now() - t0; rec.status = 0; rec.error = e.message.split('\n')[0];
+    }
+    pages.push(rec);
+    if (opts.onPage) opts.onPage(rec, pages.length, queue.length);
+    await page.close();
+    await sleep(delay);
+  }
+  await browser.close();
+
+  // Links controleren die niet als pagina zijn bezocht (bestanden, externe links, pagina's boven de limiet).
+  const pageStatus = new Map(pages.map((p) => [p.url, p.status]));
+  const linkChecks = [];
+  for (const [target, refs] of linkRefs) {
+    if (pageStatus.has(target)) { linkChecks.push({ target, status: pageStatus.get(target), refs, internal: true }); continue; }
+    const internal = bare(new URL(target).hostname) === bare(start.hostname);
+    if (!internal && !opts.external) continue;
+    if (SKIP_ACTION.test(new URL(target).pathname + new URL(target).search) || (new URL(target).origin === origin && SKIP_TASK.test(new URL(target).pathname))) continue;
+    if (new URL(target).origin === origin && disallow.some((d) => new URL(target).pathname.startsWith(d))) continue;
+    let status = 0, error;
+    try {
+      let r = await api.head(target, { timeout: 15000, maxRedirects: 5 });
+      if (r.status() >= 400) r = await api.get(target, { timeout: 15000, maxRedirects: 5 });
+      status = r.status();
+    } catch (e) {
+      error = e.message.split('\n')[0];
+      try { await sleep(1000); const r = await api.get(target, { timeout: 20000, maxRedirects: 5 }); status = r.status(); error = undefined; } catch { /* blijft onbereikbaar */ }
+    }
+    linkChecks.push({ target, status, error, refs, internal });
+    await sleep(internal ? delay : 100);
+  }
+
+  // HTTP naar HTTPS doorverwijzing en certificaat.
+  let httpsRedirect = null, cert = null;
+  if (start.protocol === 'https:') {
+    cert = await certInfo(start.hostname);
+    if (process.env.HTTPS_PROXY || process.env.https_proxy) cert.viaProxy = true; // een proxy kan het certificaat vervangen
+    try {
+      const r = await api.get('http://' + start.host + '/', { maxRedirects: 0, timeout: 10000 });
+      const loc = r.headers()['location'] || '';
+      httpsRedirect = { status: r.status(), location: loc, ok: r.status() >= 300 && r.status() < 400 && loc.startsWith('https://') };
+    } catch (e) { httpsRedirect = { error: e.message.split('\n')[0] }; }
+  }
+  await api.dispose();
+
+  return { startUrl, origin, scannedAt: new Date().toISOString(), maxPages, robotsDisallow: disallow,
+    sitemapCount: sitemap.length, sitemaps: sitemapReport, steekproef: Object.fromEntries(skippedBySection), sectionCap, platform: pages[0]?.platform || null, taskPages: [...taskPages], pages, linkChecks, cert, httpsRedirect, truncated: queue.length > 0, queued: queue.length };
+}
+
+module.exports = { scan };

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Websitekeuring aanbod</title>
+<meta name="description" content="Onafhankelijke websitekeuring voor kmo's: gratis screening met een rapport van één pagina en een gesprek, daarna herkeuring of kwartaalcontrole tegen een vaste prijs.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1e2023);--ink:light-dark(#111,#eceef0);--mute:light-dark(#555a62,#a3a8b0);--line:light-dark(#d3d5d9,#2e3136);--acc:#ff4f00;--dark:light-dark(#111,#0b0c0d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+header .w{display:flex;justify-content:space-between;align-items:center;padding-block:18px;gap:12px;flex-wrap:wrap}
+.logo{font-weight:600;font-size:18px}.logo span{color:var(--acc)}
+nav{display:flex;gap:18px;flex-wrap:wrap}nav a{color:var(--ink);text-decoration:none;font-size:15px}nav a:hover{color:var(--acc)}
+h1,h2,h3{font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.02em}
+h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.01em;margin-bottom:14px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:66ch}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center;padding:40px 0 64px}
+.hero p{font-size:18.5px;color:var(--mute);margin-top:18px}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:8px;background:var(--acc);color:#fff;font-weight:600;text-decoration:none;margin-top:12px}
+.btn:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.note{font-size:14px;color:var(--mute);margin-top:12px}
+.rep{background:var(--card);border-radius:14px;padding:26px;box-shadow:0 20px 50px -24px #0005;border:1px solid var(--line)}
+.rep .top{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);border-bottom:2px solid var(--ink);padding-bottom:8px}
+.score{display:flex;gap:22px;align-items:center;margin:18px 0}
+.ring{width:118px;height:118px;flex:none;border-radius:50%;background:conic-gradient(var(--acc) calc(var(--v)*1%),var(--line) 0);display:grid;place-items:center}
+.ring div{width:92px;height:92px;border-radius:50%;background:var(--card);display:grid;place-items:center;text-align:center;line-height:1}
+.ring b{font-size:36px}.ring small{display:block;font-size:12px;color:var(--mute);margin-top:3px}
+.score p{margin:0;font-size:15px}
+.cat{display:grid;grid-template-columns:110px minmax(0,1fr) 34px;gap:10px;align-items:center;font-size:14px;margin:7px 0}
+.bar{height:9px;background:var(--line);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink);border-radius:5px}
+.bar i.low{background:var(--acc)}
+.cat span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.adv{margin-top:16px;padding:12px 14px;border-left:3px solid var(--acc);background:light-dark(#fff4ee,#2a1d16);font-size:14.5px;border-radius:0 6px 6px 0}
+.adv b{display:block}
+.tag{font-size:13px;color:var(--mute);margin-top:10px}
+section{padding:64px 0}
+.dark{background:var(--dark);color:#eceef0}.dark p,.dark .mute{color:#b3b8c0}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:28px;counter-reset:s}
+.steps div{padding:22px 20px 24px;background:#1c1e21;border-top:3px solid #3a3d42}
+.steps div:first-child{border-top-color:var(--acc)}
+.steps .n{font-size:14px;color:var(--acc);font-weight:600;margin-bottom:10px;display:block}
+.steps p{font-size:15px;margin:0}
+.free{display:inline-block;background:var(--acc);color:#fff;font-size:13px;font-weight:600;padding:2px 9px;border-radius:20px;margin-left:6px;vertical-align:2px}
+.checks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:26px}
+.checks div{background:var(--card);border-radius:10px;padding:18px;border:1px solid var(--line)}
+.checks p{font-size:15px;color:var(--mute);margin:0}
+.offer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:26px}
+.offer>div{background:var(--card);border-radius:12px;padding:22px;border:1px solid var(--line);display:flex;flex-direction:column}
+.price{font-size:30px;font-weight:600;margin:8px 0 2px;letter-spacing:-.01em}.price small{font-size:15px;color:var(--mute);font-weight:400}
+.offer p{font-size:15px;color:var(--mute);margin:10px 0 0}
+.wide{grid-column:1/-1;flex-direction:row!important;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 40px;margin-top:22px}
+.rules div{padding-left:18px;border-left:3px solid var(--acc)}
+.rules p{color:#b3b8c0;font-size:15.5px;margin:0}
+.contact{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:40px;align-items:start}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;font-size:16px}dt{color:#b3b8c0}dd{margin:0}
+.blank{color:var(--acc)}
+footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
+@media(max-width:960px){.hero,.contact{grid-template-columns:1fr}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.checks{grid-template-columns:repeat(2,minmax(0,1fr))}.offer{grid-template-columns:1fr}}
+@media(max-width:560px){.steps,.checks,.rules{grid-template-columns:1fr}.cat{grid-template-columns:92px minmax(0,1fr) 30px}nav{display:none}}
+</style></head><body>
+<header><div class="w"><div class="logo">websitekeuring<span>.</span>vlaanderen</div>
+<nav><a href="#werkwijze">Werkwijze</a><a href="#aanbod">Aanbod</a><a href="#contact">Contact</a></nav></div></header>
+
+<main>
+<div class="w hero">
+<div>
+<h1>Werkt uw website nog voor uw zaak?</h1>
+<p>Ik test uw website als onafhankelijke kwaliteitscontroleur en meld mogelijke problemen en verbeterpunten. U krijgt een rapport van één pagina en ik overloop het met u in twintig minuten. Uw webbouwer lost op, ik controleer. De eerste screening is gratis en verplicht tot niets.</p>
+<a class="btn" href="#contact">Vraag een gratis screening aan</a>
+<p class="note">Ik screen alleen websites waarvan de eigenaar het zelf vraagt.</p>
+</div>
+<div class="rep" aria-label="Voorbeeld van een rapport van één pagina">
+<div class="top"><span>Websitekeuring · samenvatting</span><span>voorbeeld</span></div>
+<div class="score"><div class="ring" style="--v:84"><div><span><b>84</b><small>op 100</small></span></div></div>
+<p><b>Goed, met één dringend punt.</b><br>Het offerteformulier toont na verzenden geen bevestiging. Mogelijk komen aanvragen niet aan.</p></div>
+<div id="cats"></div>
+<div class="adv"><b>Eerst doen</b>Laat uw webbouwer het offerteformulier nakijken. Het technische rapport bevat de teststappen en het tijdstip.</div>
+<p class="tag">Fictief voorbeeld van een installateur met online offertes.</p>
+</div>
+</div>
+
+<section class="dark" id="werkwijze"><div class="w">
+<h2>Zo werk ik</h2>
+<p>U beslist bij elke stap of we verder gaan. Ik test en rapporteer. Herstellen doen uw webbouwer of hostingpartij: ik pas geen code aan en stuur niemand aan.</p>
+<div class="steps">
+<div><span class="n">Stap 1</span><h3>U vraagt het aan</h3><p>U bevestigt dat u over de website mag beslissen en kiest welke pagina’s en formulieren ik mag testen.</p></div>
+<div><span class="n">Stap 2 <span class="free">gratis</span></span><h3>Ik screen</h3><p>Mijn keuringstool doorloopt uw site. Ik kijk elke melding zelf na voor u ze te zien krijgt.</p></div>
+<div><span class="n">Stap 3 <span class="free">gratis</span></span><h3>We bespreken het</h3><p>Twintig minuten, bij u of online. U krijgt ook een technisch rapport voor uw webbouwer.</p></div>
+<div><span class="n">Stap 4</span><h3>Als u dat wilt</h3><p>Na de herstelling test ik opnieuw, of ik controleer uw site elk kwartaal.</p></div>
+</div>
+</div></section>
+
+<section><div class="w">
+<h2>Wat ik nakijk</h2>
+<p>Dezelfde vijf onderdelen staan op uw rapport, elk met een score en een korte uitleg in gewone taal.</p>
+<div class="checks" id="checks"></div>
+</div></section>
+
+<section id="aanbod" style="padding-top:0"><div class="w">
+<h2>Na de gratis screening</h2>
+<p>U kiest zelf of u mij opnieuw inschakelt. Met het rapport kan uw webbouwer meteen aan de slag. U kent de prijs voor ik begin.</p>
+<div class="offer" id="offer"></div>
+<p class="note">Prijzen exclusief btw.</p>
+</div></section>
+
+<section class="dark"><div class="w">
+<h2>Mijn spelregels</h2>
+<div class="rules" id="rules"></div>
+</div></section>
+
+<section class="dark" id="contact" style="border-top:1px solid #2a2d31"><div class="w contact">
+<div><h2>Vraag uw gratis screening aan</h2>
+<p>Laat me weten welke website het is en welke formulieren of bestelstappen voor u het belangrijkst zijn. Ik neem contact op om de toestemming en een moment voor het gesprek af te spreken.</p></div>
+<dl>
+<dt>Naam</dt><dd>Jurgen De Feyter</dd>
+<dt>Website</dt><dd>websitekeuring.vlaanderen</dd>
+<dt>E-mail</dt><dd class="blank">nog in te vullen</dd>
+<dt>Telefoon</dt><dd class="blank">nog in te vullen</dd>
+<dt>Ondernemingsnr.</dt><dd class="blank">nog in te vullen</dd>
+</dl>
+</div></section>
+</main>
+
+<footer><div class="w">Websitekeuring is een zelfstandige QA-dienst van Jurgen De Feyter. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en de screening geeft geen veiligheidsgarantie.</div></footer>
+
+<script>{
+const cats=[['Klantervaring',90],['Werking',55],['Veiligheid',80],['Snelheid',95],['Vindbaarheid',100]];
+document.getElementById('cats').innerHTML=cats.map(([n,v])=>`<div class="cat"><span>${n}</span><div class="bar"><i class="${v<70?'low':''}" style="width:${v}%"></i></div><span>${v}</span></div>`).join('');
+const checks=[['Klantervaring','Werken knoppen, links en afbeeldingen zoals een bezoeker verwacht?'],['Werking','Komen contactformulieren, offertes en bestellingen echt aan? Ik test met testgegevens.'],['Veiligheid','Zijn de zichtbare beveiligingsinstellingen en het certificaat in orde?'],['Snelheid','Laden de pagina’s snel genoeg, ook op een gsm?'],['Vindbaarheid','Kunnen zoekmachines uw pagina’s goed lezen en tonen?']];
+document.getElementById('checks').innerHTML=checks.map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join('');
+const offer=[['Herkeuring na herstelling','€ 95','per opdracht','Dezelfde controle opnieuw. U ziet wat hersteld is, wat nog openstaat en wat nieuw is.'],['Kwartaalcontrole','€ 120','per kwartaal','Elk kwartaal een volledige screening en rapport. Bij een dringend probleem bel ik u. Opzegbaar per kwartaal.'],['QA-test op maat','€ 65','per uur','Diepere tests van uw belangrijkste klantprocessen, zoals een volledige bestelling, of een nieuwe website vóór de lancering. Vooraf geschat.']];
+document.getElementById('offer').innerHTML=offer.map(([h,p,u,t])=>`<div><h3>${h}</h3><div class="price">${p} <small>${u}</small></div><p>${t}</p></div>`).join('')+`<div class="wide"><div><h3>Voor webbureaus</h3><p style="margin:4px 0 0">Onafhankelijke QA voor meerdere klantensites, vóór oplevering en na grote updates.</p></div><div class="price" style="font-size:22px">Op offerte</div></div>`;
+const rules=[['Alleen op uw vraag','Ik screen geen website zonder toestemming van de eigenaar en stuur geen ongevraagde rapporten.'],['Gratis is echt gratis','U krijgt het volledige rapport van één pagina. Achteraf volgt geen factuur.'],['Ik test, anderen herstellen','Ik verdien niets aan herstellingen. Zo blijft mijn oordeel onafhankelijk en bent u nergens aan gebonden.'],['Discreet met gegevens','Ik test met testgegevens, bewaar geen klantgegevens en toon uw rapport aan niemand anders.']];
+document.getElementById('rules').innerHTML=rules.map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join('');
+}</script>
+</body></html>

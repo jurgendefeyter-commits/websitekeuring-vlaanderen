@@ -1,0 +1,163 @@
+// Rapport van 1 pagina voor de zaakvoerder: totaalscore, scores per categorie,
+// en per probleem een advies en wie het moet oplossen.
+
+const CATS = [
+  { id: 'veiligheid', naam: 'Veiligheid en security', gewicht: 35, uitleg: 'Is de site beveiligd volgens de gangbare afspraken?' },
+  { id: 'klant', naam: 'Klantcontact en aanvragen', gewicht: 25, uitleg: 'Kunnen klanten u bereiken en werken uw formulieren?' },
+  { id: 'werking', naam: 'Werking en betrouwbaarheid', gewicht: 20, uitleg: 'Werken pagina\'s, links en onderdelen zonder fouten?' },
+  { id: 'snelheid', naam: 'Snelheid', gewicht: 10, uitleg: 'Laden de pagina\'s vlot genoeg?' },
+  { id: 'vindbaarheid', naam: 'Vindbaarheid', gewicht: 10, uitleg: 'Vinden zoekmachines al uw pagina\'s?' },
+];
+// Plafond: een ernstig veiligheidsprobleem begrenst de totaalscore, zodat het rapport nooit groen kan zijn.
+const PLAFOND_VEILIGHEID_HOOG = 60;   // minstens één veiligheidsprobleem met hoge prioriteit
+const PLAFOND_VEILIGHEID_LAAG = 74;   // veiligheidsscore onder 70: hoogstens "Voldoende"
+const AFTREK = { hoog: 35, middel: 15, laag: 7, 'te beoordelen': 5 };
+
+// Per soort bevinding: categorie, groep (om gelijkaardige meldingen samen te nemen), advies en wie.
+function rule(f, platform) {
+  const k = f.key;
+  const hosted = !!platform?.gehost;
+  if (k.startsWith('sec|')) {
+    const ADV = { 'php-eol': 'Overstappen naar een ondersteunde PHP-versie (8.3 of nieuwer), na een test door de webbouwer.', 'php-eol-binnenkort': 'De overstap naar een nieuwere PHP-versie inplannen.',
+      'versie-headers': 'Versie-informatie in de serverantwoorden verbergen.', 'jquery-oud': 'jQuery en het thema of de plugin die het meebrengt bijwerken.', 'bootstrap-oud': 'Bootstrap bijwerken.',
+      'cms-versie': 'CMS, thema en plugins up-to-date houden en de versie verbergen.', 'plugin-versies': 'Alle plugins nakijken op updates en bekende lekken; ongebruikte verwijderen.',
+      cookies: 'Cookies de vlaggen Secure, HttpOnly en SameSite geven.', 'formulier-http': 'Alle formulieren via https laten verzenden.', bestand: 'Het bestand onmiddellijk verwijderen of afschermen en eventuele wachtwoorden wijzigen.',
+      'directory-listing': 'Het tonen van mapinhoud uitzetten.', 'login-publiek': 'Tweestapsverificatie, sterke wachtwoorden en een limiet op inlogpogingen instellen.',
+      'wp-gebruikers': 'De gebruikerslijst afschermen voor bezoekers.', xmlrpc: 'XML-RPC uitzetten als het niet gebruikt wordt.', 'wp-readme': 'Het bestand verwijderen.',
+      spf: 'Een SPF-record toevoegen dat alleen uw eigen mailservers toelaat.', dmarc: 'Een DMARC-record toevoegen, eerst observeren en daarna strenger zetten.' };
+    const sub = k.split('|')[1];
+    return { cat: 'veiligheid', groep: k.startsWith('sec|bestand') ? 'sec|bestand' : k, probleem: f.titel || f.klant, advies: ADV[sub] || 'Laten nakijken.', wie: f.wie || 'Webbouwer' };
+  }
+  if (k === 'tel-link') return { cat: 'klant', groep: k, probleem: 'De telefoonlink werkt niet: klikken geeft een foutpagina in plaats van te bellen.', advies: 'De link aanpassen naar een echte bel-link (tel:).', wie: 'Webbouwer' };
+  if (k === 'beheerpaginas') return { cat: 'veiligheid', groep: k, probleem: 'Beheer- of installatiepagina\'s zijn publiek bereikbaar.', advies: 'Afschermen met een wachtwoord of IP-beperking en verwijderen wat niet nodig is.', wie: 'Webbouwer, samen met de hostingpartij' };
+  if (k === 'taakpaginas') return { cat: 'veiligheid', groep: k, probleem: 'Interne taakpagina\'s (bv. product-synchronisatie) zijn publiek bereikbaar.', advies: 'Afschermen met een geheime sleutel of via de server laten draaien, en uit de sitemap halen.', wie: 'Webbouwer' };
+  if (k === 'home-contact') return { cat: 'klant', groep: k, probleem: 'Op de startpagina staan geen contactgegevens.', advies: 'Telefoon en e-mailadres in de voettekst of op de startpagina zetten, of een duidelijke knop naar Contact.', wie: 'Wie de inhoud van de site beheert' };
+  if (k === 'home-tekst') return { cat: 'vindbaarheid', groep: k, probleem: 'De startpagina bevat bijna geen tekst.', advies: 'Een korte zin toevoegen over wie u bent, wat u doet en waar, met een knop naar uw werk.', wie: 'Webbouwer of wie de inhoud beheert' };
+  if (k === 'kopiepaginas') return { cat: 'vindbaarheid', groep: k, probleem: 'Er staan kopie- of testpagina\'s publiek online.', advies: 'Kopie- en testpagina\'s verwijderen, of verbergen voor bezoekers en zoekmachines.', wie: 'Wie de inhoud van de site beheert' };
+  if (k.startsWith('test|formulier-validatie')) return { cat: 'klant', groep: k, probleem: 'Het formulier controleert niet of verplichte velden ingevuld zijn.', advies: 'Verplichte velden laten controleren voor het versturen, met een duidelijke foutmelding.', wie: 'Webbouwer' };
+  if (k.startsWith('test|menu')) return { cat: 'werking', groep: k, probleem: 'Niet alle menu-items werken.', advies: 'Kapotte menu-items herstellen of uit het menu halen.', wie: 'Webbouwer' };
+  if (k.startsWith('test|zoeken')) return { cat: 'werking', groep: k, probleem: 'De zoekfunctie geeft geen resultaat.', advies: 'Zoekfunctie nakijken en testen met enkele gangbare zoekwoorden.', wie: 'Webbouwer' };
+  if (k.startsWith('test|contactgegevens')) return { cat: 'klant', groep: k, probleem: 'Op de startpagina staan geen telefoon of e-mailadres.', advies: 'Telefoonnummer en e-mailadres zichtbaar maken in de kop of voettekst.', wie: 'Wie de teksten van de site beheert' };
+  if (k.startsWith('pagina-fout')) return { cat: 'werking', groep: 'pagina-fout', probleem: 'Sommige pagina\'s tonen een serverfout.', advies: 'De oorzaak in de serverlogboeken opzoeken en herstellen.', wie: 'Webbouwer, samen met de hostingpartij' };
+  if (k.startsWith('link|')) return { cat: 'werking', groep: 'link', probleem: 'Er zijn links die naar een foutpagina leiden.', advies: 'Links aanpassen, de pagina of het document terugplaatsen, of een doorverwijzing instellen.', wie: 'Webbouwer of wie de inhoud beheert' };
+  if (k.startsWith('ontbreekt|afbeelding')) return { cat: 'werking', groep: 'ontbreekt-afb', probleem: 'Er ontbreken afbeeldingen.', advies: 'Afbeeldingen opnieuw uploaden of de verwijzing verwijderen.', wie: 'Wie de inhoud beheert' };
+  if (k.startsWith('ontbreekt|') || k.startsWith('script|')) return { cat: 'werking', groep: 'technisch', probleem: 'Op de pagina\'s ontbreken bestanden of lopen scripts vast.', advies: 'Opruimen na de laatste update van de site of paginabouwer, ontbrekende onderdelen herstellen.', wie: 'Webbouwer' };
+  if (k === 'traag') return { cat: 'snelheid', groep: k, probleem: 'De pagina\'s laden traag.', advies: 'Afbeeldingen verkleinen, caching en compressie aanzetten, overbodige plugins en bestanden verwijderen.', wie: 'Webbouwer, eventueel met de hostingpartij' };
+  if (k.startsWith('header|')) return { cat: 'veiligheid', groep: 'header', probleem: 'Enkele aanbevolen beveiligingsinstellingen ontbreken.', advies: hosted ? 'Deze instellingen worden door het platform beheerd. Navragen of ze ingesteld kunnen worden; zo niet, is dit een aanvaardbaar risico.' : 'De ontbrekende beveiligingsheaders instellen op de server. Dit is meestal een kleine ingreep.', wie: hosted ? `Platform (${platform.naam}), via webbouwer` : 'Hostingpartij of webbouwer' };
+  if (k.startsWith('cert|')) return { cat: 'veiligheid', groep: 'cert', probleem: 'Het websitecertificaat vervalt binnenkort.', advies: 'Automatische verlenging van het certificaat laten instellen of nakijken.', wie: 'Hostingpartij' };
+  if (k === 'https-redirect') return { cat: 'veiligheid', groep: k, probleem: 'Bezoekers worden niet altijd naar de beveiligde versie (https) gestuurd.', advies: 'Een permanente doorverwijzing van http naar https instellen.', wie: 'Hostingpartij of webbouwer' };
+  if (k.startsWith('mixed|')) return { cat: 'veiligheid', groep: 'mixed', probleem: 'Sommige onderdelen worden onbeveiligd geladen.', advies: 'Alle verwijzingen naar https omzetten.', wie: 'Webbouwer' };
+  if (k === 'sitemap') return { cat: 'vindbaarheid', groep: k, probleem: 'Zoekmachines vinden geen sitemap.', advies: 'Een sitemap laten aanmaken en aanmelden bij Google Search Console.', wie: 'Webbouwer' };
+  return { cat: 'werking', groep: k, probleem: f.klant, advies: 'Laten nakijken.', wie: 'Webbouwer' };
+}
+
+function label(s) {
+  if (s >= 85) return { t: 'Goed', c: '#1c6b3a' };
+  if (s >= 65) return { t: 'Voldoende', c: '#5f7d1f' };
+  if (s >= 40) return { t: 'Aandacht nodig', c: '#b45d00' };
+  return { t: 'Dringend', c: '#9b1c1c' };
+}
+
+function scoreSite(findings, tests, cases, platform) {
+  const per = Object.fromEntries(CATS.map((c) => [c.id, { score: 100, items: [] }]));
+  for (const f of findings) { const r = rule(f, platform); per[r.cat].score -= AFTREK[f.prioriteit] || 5; per[r.cat].items.push({ f, r }); }
+  // Klantcontact is maar deels beoordeeld als formuliertests niet konden lopen.
+  const skipped = tests.filter((t) => t.status === 'skipped');
+  const partial = new Set(); if (skipped.some((t) => /formulier/i.test(t.title))) partial.add('klant');
+  for (const c of CATS) per[c.id].score = Math.max(0, per[c.id].score);
+  let total = Math.round(CATS.reduce((a, c) => a + per[c.id].score * c.gewicht, 0) / CATS.reduce((a, c) => a + c.gewicht, 0));
+  let cap = null;
+  if (per.veiligheid.items.some((x) => x.f.prioriteit === 'hoog')) cap = PLAFOND_VEILIGHEID_HOOG;
+  else if (per.veiligheid.score < 70) cap = PLAFOND_VEILIGHEID_LAAG;
+  const uncapped = total; if (cap !== null && total > cap) total = cap; else cap = null;
+  return { total, uncapped, cap, per, partial };
+}
+
+function actions(findings, platform) {
+  const order = { hoog: 0, middel: 1, laag: 2, 'te beoordelen': 3 };
+  const g = new Map();
+  for (const f of findings) {
+    const r = rule(f, platform);
+    if (!g.has(r.groep)) g.set(r.groep, { ...r, prioriteit: f.prioriteit, n: 0 });
+    const a = g.get(r.groep); a.n += f.aantal || 1; if (order[f.prioriteit] < order[a.prioriteit]) a.prioriteit = f.prioriteit;
+  }
+  return [...g.values()].sort((a, b) => order[a.prioriteit] - order[b.prioriteit]);
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const URG = { hoog: ['Eerst', '#9b1c1c', '#fde2e1'], middel: ['Binnenkort', '#8a4b00', '#fdefd8'], laag: ['Later', '#1f4f7a', '#e6eef7'], 'te beoordelen': ['Later', '#1f4f7a', '#e6eef7'] };
+
+function renderSummary({ scan, findings, tests, cases, previousScores }) {
+  const host = new URL(scan.origin).hostname;
+  const sc = scoreSite(findings, tests, cases, scan.platform); const L = label(sc.total);
+  const allActs = actions(findings, scan.platform);
+  const acts = allActs.slice(0, 5);
+  const rest = allActs.slice(5);
+  if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: `Nog ${rest.length} kleinere punten: ${rest.map((a) => a.probleem.replace(/\.$/, '').toLowerCase()).slice(0, 4).join('; ')}${rest.length > 4 ? '; …' : ''}.`, advies: 'Zie het technische rapport voor de details per punt.', wie: [...new Set(rest.flatMap((a) => [/webbouwer/i.test(a.wie) && 'Webbouwer', /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && 'Hostingpartij', /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && 'Inhoudsbeheerder', /platform/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
+  const secHoog = sc.per.veiligheid.items.some((x) => x.f.prioriteit === 'hoog');
+  const date = new Date(scan.scannedAt).toLocaleDateString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long' });
+  const delta = previousScores ? sc.total - previousScores.total : null;
+  const okTests = tests.filter((t) => t.status === 'passed').length; const judged = tests.filter((t) => t.status !== 'skipped').length;
+  const good = [];
+  for (const t of tests.filter((t) => t.status === 'passed')) { const c = cases.find((c) => c.id === t.id); if (c) good.push(c.titel); }
+  if (!findings.some((f) => f.key.startsWith('pagina-fout'))) good.push('Alle pagina\'s zijn bereikbaar');
+  if (scan.httpsRedirect?.ok) good.push('Bezoekers worden naar de beveiligde versie (https) gestuurd');
+  if (!findings.some((f) => f.key.startsWith('mixed|'))) good.push('Geen onbeveiligde onderdelen op de pagina\'s');
+  if (!findings.some((f) => f.key.startsWith('script|'))) good.push('Geen scriptfouten gevonden');
+  const R = 52, C = 2 * Math.PI * R;
+  const intro = sc.cap !== null || secHoog ? 'Er is een ernstig veiligheidsprobleem dat u best snel laat oplossen.' : sc.total >= 85 ? 'Uw website is in goede staat. Er zijn enkele kleine verbeterpunten.'
+    : sc.total >= 65 ? 'Uw website werkt, maar er zijn punten die bezoekers hinderen of het vertrouwen kunnen schaden.'
+    : 'Er zijn problemen die klanten kunnen kosten. Laat ze best op korte termijn oplossen.';
+
+  return { scores: { total: sc.total, zonderPlafond: sc.uncapped, plafond: sc.cap, per: Object.fromEntries(CATS.map((c) => [c.id, sc.per[c.id].score])) }, html: `<!doctype html><html lang="nl"><head><meta charset="utf-8">
+<title>Websitekeuring ${esc(host)} · samenvatting</title><style>
+@page{size:A4;margin:0}*{box-sizing:border-box}
+body{margin:0;font:12.5px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2433;background:#e9ecf1}
+.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:12mm 15mm 9mm;display:flex;flex-direction:column;overflow:hidden}
+.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1f5f8b;padding-bottom:8px}
+.eyebrow{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#5b6475}h1{margin:2px 0 0;font-size:22px}.meta{color:#5b6475;font-size:11.5px;text-align:right}
+.hero{display:flex;gap:22px;align-items:center;margin:10px 0 6px}.ring{flex:none;width:128px;height:128px;position:relative}
+.ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:36px;line-height:1}.ring span{font-size:11px;color:#5b6475}
+.verdict b{font-size:19px}.verdict p{margin:4px 0 0;font-size:13px;color:#33394a;max-width:120mm}
+.cats{display:grid;grid-template-columns:1fr;gap:5px;margin:4px 0 2px}
+.cat{display:grid;grid-template-columns:80mm 1fr 14mm;align-items:center;gap:10px}.cat .n{font-weight:600;line-height:1.25}.cat .ex{display:block;font-weight:400;color:#5b6475;font-size:10.5px}
+.bar{height:10px;background:#eef1f5;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;border-radius:5px}.cat .s{text-align:right;font-weight:650}
+h2{font-size:14px;margin:10px 0 5px}
+table{width:100%;border-collapse:collapse;font-size:11px;line-height:1.35}th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#5b6475;padding:5px 6px;border-bottom:1.5px solid #d5dae2}
+td{padding:4px 6px;border-bottom:1px solid #e8ebf0;vertical-align:top}.u{display:inline-block;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:650;white-space:nowrap}
+.who{font-weight:600;color:#1f5f8b}.good{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding:0;list-style:none;font-size:12px}.good li:before{content:'✓ ';color:#1c6b3a;font-weight:700}
+.do{margin-top:8px;background:#f2f6fa;border-left:4px solid #1f5f8b;padding:9px 12px;font-size:12px}.do ol{margin:4px 0 0;padding-left:18px}
+.foot{margin-top:auto;padding-top:8px;border-top:1px solid #e3e6ec;color:#6b7386;font-size:9.5px}
+@media print{body{background:#fff}.page{margin:0}}
+</style></head><body><div class="page">
+<div class="top"><div><div class="eyebrow">Websitekeuring · samenvatting</div><h1>${esc(host)}</h1></div>
+<div class="meta">Keuring van ${esc(date)}<br>${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} pagina's · ${judged} klantprocessen getest</div></div>
+
+<div class="hero"><div class="ring"><svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="${R}" fill="none" stroke="#eef1f5" stroke-width="13"/>
+<circle cx="64" cy="64" r="${R}" fill="none" stroke="${L.c}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${(C * sc.total / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 64 64)"/></svg>
+<div class="num"><b>${sc.total}</b><span>op 100</span></div></div>
+<div class="verdict"><b style="color:${L.c}">${L.t}</b>${delta !== null ? ` <span style="color:${delta >= 0 ? '#1c6b3a' : '#9b1c1c'};font-weight:600">(${delta >= 0 ? '+' : ''}${delta} sinds vorige keuring)</span>` : ''}
+<p>${sc.cap !== null ? `<span style="font-weight:650;color:#9b1c1c">Door een ernstig veiligheidsprobleem is de score begrensd op ${sc.cap}</span> (zonder die begrenzing: ${sc.uncapped}). ` : ''}${intro} U hoeft zelf niets technisch te doen: hieronder staat per punt wie het kan oplossen.</p></div></div>
+
+<div class="cats">${CATS.map((c) => { const s = sc.per[c.id].score; const l = label(s);
+    return `<div class="cat"><div class="n">${c.naam}<span class="ex">${c.uitleg}</span></div><div class="bar"><i style="width:${s}%;background:${l.c}"></i></div>
+<div class="s" style="color:${l.c}">${s}${sc.partial.has(c.id) ? '*' : ''}</div></div>`; }).join('')}</div>
+
+${good.length ? `<h2>Wat goed is</h2><ul class="good">${good.slice(0, 4).map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+
+<h2>Wat er moet gebeuren</h2>
+${acts.length ? `<table><tr><th style="width:17mm">Wanneer</th><th>Probleem</th><th>Oplossing</th><th style="width:36mm">Wie lost het op</th></tr>
+${acts.map((a) => { const [t, fg, bg] = URG[a.prioriteit]; return `<tr><td><span class="u" style="color:${fg};background:${bg}">${t}</span></td><td>${esc(a.probleem)}${a.n > 1 ? ` <span style="color:#6b7386">(${a.n}×)</span>` : ''}</td><td>${esc(a.advies)}</td><td class="who">${esc(a.wie)}</td></tr>`; }).join('')}</table>`
+    : '<p>Er zijn geen problemen gevonden binnen de afgesproken controles.</p>'}
+
+<div class="do"><b>Wat u zelf doet</b><ol>
+<li>Stuur dit rapport en het technische rapport door naar uw webbouwer${acts.some((a) => /Hosting/i.test(a.wie)) ? ' en, voor de punten die hen betreffen, naar uw hostingpartij' : ''}.</li>
+<li>Vraag een prijs en planning voor de punten met "Eerst" en "Binnenkort".</li>
+<li>Vraag na de herstelling een herkeuring: die toont wat opgelost is.</li></ol></div>
+
+<div class="foot">${sc.partial.size ? '* Deels beoordeeld: niet alle tests in deze categorie konden uitgevoerd worden. ' : ''}${okTests}/${judged} geteste klantprocessen werkten.
+De score is een richtwaarde op basis van de gevonden meldingen en hun ernst. Een waarschuwing is geen bewijs van een beveiligingslek; de keuring meldt alleen wat binnen de afgesproken controles zichtbaar was en geeft geen veiligheidsgarantie. Details staan in het technische rapport.</div>
+</div></body></html>` };
+}
+
+module.exports = { renderSummary, scoreSite, CATS };

@@ -1,0 +1,5 @@
+node_modules/
+scantool/runs/
+test-results/
+playwright-report/
+.DS_Store

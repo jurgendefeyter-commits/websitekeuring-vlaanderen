@@ -1,0 +1,93 @@
+// Stap 3: de automatisch gekozen testcases uitvoeren met Playwright.
+// Veiligheid: elk verzoek dat geen GET is, wordt geblokkeerd. Er wordt nooit iets echt verstuurd.
+const { test, expect, request } = require('@playwright/test');
+const fs = require('fs');
+
+const file = process.env.KEURING_CASES;
+const cases = file ? JSON.parse(fs.readFileSync(file, 'utf8')).filter((c) => c.geautomatiseerd) : [];
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/*', (r) => (['GET', 'HEAD'].includes(r.request().method()) ? r.continue() : r.abort()));
+});
+
+for (const c of cases) {
+  test(`${c.id} ${c.titel}`, async ({ page }) => {
+    test.info().annotations.push({ type: 'case', description: c.id });
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+
+    if (c.type === 'menu') {
+      for (const l of c.data.links) {
+        await test.step(`Menu-item "${l.text || l.href}"`, async () => {
+          errors.length = 0;
+          let res;
+          try { res = await page.goto(l.href, { waitUntil: 'load' }); }
+          catch (e) {
+            if (!/Download is starting/.test(e.message)) throw e;
+            const px = process.env.HTTPS_PROXY || process.env.https_proxy; // menu-item is een bestand (bv. PDF)
+            const api = await request.newContext({ ignoreHTTPSErrors: true, ...(px ? { proxy: { server: px } } : {}) });
+            res = await api.get(l.href);
+          }
+          expect.soft(res?.status(), `Menu-item "${l.text}" (${l.href}) geeft HTTP ${res?.status()}`).toBeLessThan(400);
+          expect.soft(errors, `Menu-item "${l.text}" geeft een scriptfout: ${errors[0]}`).toEqual([]);
+        });
+      }
+    }
+
+    if (c.type === 'formulier-validatie') {
+      const captchaBlocked = [];
+      page.on('requestfailed', (r) => { if (/recaptcha|hcaptcha|turnstile|captcha/i.test(r.url())) captchaBlocked.push(r.url()); });
+      page.on('response', (r) => { if (/recaptcha|hcaptcha|turnstile|captcha/i.test(r.url()) && r.status() >= 400) captchaBlocked.push(r.url()); });
+      await page.goto(c.pagina, { waitUntil: 'load' });
+      const form = page.locator(c.data.selector).first();
+      await expect(form, 'Formulier niet gevonden op de pagina').toBeVisible();
+      const sent = [];
+      page.on('request', (r) => { if (r.method() !== 'GET' || (r.isNavigationRequest() && r.frame() === page.mainFrame() && !r.url().startsWith(c.pagina))) sent.push(`${r.method()} ${r.url()}`); });
+      await test.step('Leeg formulier versturen', async () => {
+        const submit = form.locator('button[type=submit], input[type=submit], button:not([type])').filter({ visible: true }).first();
+        if (await submit.count()) await submit.click(); else await form.evaluate((f) => f.requestSubmit());
+        await page.waitForTimeout(1500);
+      });
+      await test.step('Controleren dat het formulier geweigerd werd', async () => {
+        if (!sent.length && captchaBlocked.length) {
+          const invalidNow = await form.evaluate((f) => [...f.elements].filter((e) => e.willValidate && !e.checkValidity()).length).catch(() => 0);
+          const visibleErr = await page.locator('[role=alert], .error, .errors, .invalid-feedback, .formError, .wpcf7-not-valid-tip, .help-block, [aria-invalid=true]').filter({ visible: true }).count();
+          if (!invalidNow && !visibleErr) {
+            test.info().annotations.push({ type: 'niet-te-beoordelen', description: `Het formulier gebruikt een captcha-dienst die vanaf de meetlocatie niet bereikbaar was (${new URL(captchaBlocked[0]).hostname}). Het formulier reageerde niet, maar dat kan daaraan liggen.` });
+            test.skip(true, 'captcha niet bereikbaar');
+          }
+        }
+        expect(sent, `Een leeg formulier werd verstuurd (${sent[0]}). Er is geen controle op verplichte velden.`).toEqual([]);
+        const invalid = await form.evaluate((f) => [...f.elements].filter((e) => e.willValidate && !e.checkValidity()).length, null, { timeout: 5000 });
+        const msgVisible = await page.locator('[role=alert], .error, .errors, .invalid-feedback, .wpcf7-not-valid-tip, .formError, .help-block, [aria-invalid=true]').filter({ visible: true }).count();
+        expect(invalid + msgVisible, 'Het formulier gaf geen enkele foutmelding bij lege velden.').toBeGreaterThan(0);
+      });
+    }
+
+    if (c.type === 'zoeken') {
+      await page.goto(c.pagina, { waitUntil: 'load' });
+      const form = page.locator(c.data.selector).first();
+      const input = form.locator('input[type=search], input[type=text], input:not([type])').first();
+      await test.step(`Zoeken naar "${c.data.term}"`, async () => {
+        await input.fill(c.data.term);
+        const nav = page.waitForNavigation({ timeout: 15000 }).catch(() => null);
+        await input.press('Enter');
+        const res = await nav;
+        if (res) expect(res.status(), `Zoekpagina geeft HTTP ${res.status()}`).toBeLessThan(400);
+        await page.waitForLoadState('load');
+      });
+      await test.step('Resultatenpagina controleren', async () => {
+        expect(errors, `Scriptfout op de zoekpagina: ${errors[0]}`).toEqual([]);
+        const text = (await page.locator('body').innerText()).toLowerCase();
+        expect(text.includes(c.data.term.toLowerCase()) || /geen resultaten|niets gevonden|no results|0 resultaten/.test(text),
+          'De zoekpagina toont geen resultaten en geen melding "geen resultaten".').toBe(true);
+      });
+    }
+
+    if (c.type === 'contactgegevens') {
+      await page.goto(c.pagina, { waitUntil: 'load' });
+      const has = await page.evaluate(() => !!document.querySelector('a[href^="tel:"], a[href^="mailto:"]') ||
+        /[\w.-]+@[\w-]+\.[\w.]+/.test(document.body.innerText) || /(\+32|0\d{1,2})[\s./]?\d{2,3}[\s./]?\d{2}[\s./]?\d{2}/.test(document.body.innerText));
+      expect(has, 'Geen telefoonnummer of e-mailadres gevonden op de startpagina.').toBe(true);
+    }
+  });
+}
