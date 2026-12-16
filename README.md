@@ -12,3 +12,7 @@ Onafhankelijke websitekeuring (QA-dienst) voor kmo's door Jurgen De Feyter.
 - E-mail, telefoon en ondernemingsnummer invullen op de aanbodpagina (staan nu op "nog in te vullen").
 
 Rapporten van echte klanten horen niet in deze repo: `scantool/runs/` staat in `.gitignore`.
+
+## Publicatie
+
+De map `site/` wordt bij elke push naar `main` automatisch gepubliceerd via GitHub Pages (`.github/workflows/pages.yml`) op https://websitekeuring.vlaanderen.
