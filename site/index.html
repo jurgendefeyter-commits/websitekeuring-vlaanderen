@@ -114,9 +114,9 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <section class="dark" id="aanvragen"><div class="w order">
 <div>
 <h2>Vraag uw gratis rapport aan</h2>
-<p>Vul het adres van uw website in en laat weten wat voor u het belangrijkst is, bijvoorbeeld een offerteformulier of de webshop. Ik bevestig uw aanvraag per e-mail.</p>
+<p>Vul het adres van uw website in en laat weten wat voor u het belangrijkst is, bijvoorbeeld een offerteformulier of de webshop. Ik bevestig uw aanvraag per e-mail. Andere vragen? Mail gerust naar het adres hieronder.</p>
 <dl>
-<dt>E-mail</dt><dd><a href="mailto:sidewinderparkiet@protonmail.com" style="color:inherit">sidewinderparkiet@protonmail.com</a></dd>
+<dt>E-mail</dt><dd><a href="mailto:qa@websitekeuring.vlaanderen" style="color:inherit">qa@websitekeuring.vlaanderen</a></dd>
 </dl>
 </div>
 <form id="f" novalidate>
@@ -126,6 +126,7 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <label>Wat is voor u het belangrijkst? <small>Optioneel</small><textarea name="opmerking" placeholder="Bijvoorbeeld: het contactformulier en de reservatiepagina"></textarea></label>
 <label class="chk"><input type="checkbox" name="toestemming" required><span>Ik ben eigenaar van deze website of mag erover beslissen, en ik geef toestemming om ze te keuren.</span></label>
 <label class="chk"><input type="checkbox" name="akkoord" required><span>Ik begrijp dat het rapport gratis is en geen veiligheidsgarantie geeft.</span></label>
+<input type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
 <div class="msg" id="m" role="status"></div>
 <button class="btn" type="submit">Gratis rapport aanvragen</button>
 </form>
@@ -135,8 +136,11 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <footer><div class="w">Websitekeuring is een zelfstandige QA-dienst. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en het rapport geeft geen veiligheidsgarantie.</div></footer>
 
 <script>{
-// Vul hier het e-mailadres in waarop aanvragen moeten binnenkomen.
-const AANVRAAG_EMAIL = 'sidewinderparkiet@protonmail.com';
+// Contactadres, zichtbaar op de pagina.
+const AANVRAAG_EMAIL = 'qa@websitekeuring.vlaanderen';
+// Web3Forms-toegangssleutel (gratis, aan te maken op https://web3forms.com met qa@websitekeuring.vlaanderen).
+// Deze sleutel mag publiek staan: hij laat alleen toe om mail naar dat adres te sturen.
+const WEB3FORMS_KEY = '';
 
 const cats=[['Klantervaring',90],['Werking',55],['Veiligheid',80],['Snelheid',95],['Vindbaarheid',100]];
 document.getElementById('cats').innerHTML=cats.map(([n,v])=>`<div class="cat"><span>${n}</span><div class="bar"><i class="${v<70?'low':''}" style="width:${v}%"></i></div><span>${v}</span></div>`).join('');
@@ -153,10 +157,17 @@ f.addEventListener('submit',e=>{
     say(bad&&bad.type==='checkbox'?'Vink beide vakjes aan om verder te gaan.':'Vul het adres van uw website, uw naam en een geldig e-mailadres in.','warn');
     bad&&bad.focus();return;
   }
-  if(!AANVRAAG_EMAIL){say('Aanvragen via deze pagina kan binnenkort. Probeer het later nog eens.','warn');return;}
-  const body=`Website: ${d.website}\nNaam: ${d.naam}\nE-mail: ${d.email}\nBelangrijkst: ${d.opmerking||'-'}\n\nIk ben eigenaar of mag over de website beslissen en geef toestemming om ze te keuren.\nIk begrijp dat het rapport gratis is en geen veiligheidsgarantie geeft.`;
-  location.href=`mailto:${AANVRAAG_EMAIL}?subject=${encodeURIComponent('Aanvraag gratis websiterapport: '+d.website)}&body=${encodeURIComponent(body)}`;
-  say('Uw e-mailprogramma opent met uw aanvraag. Verstuur die e-mail, dan bevestig ik uw aanvraag.','ok');
+  if(!WEB3FORMS_KEY){say(`Aanvragen via dit formulier kan binnenkort. Mail ondertussen naar ${AANVRAAG_EMAIL}.`,'warn');return;}
+  const btn=f.querySelector('button');btn.disabled=true;btn.textContent='Bezig met verzenden…';
+  fetch('https://api.web3forms.com/submit',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+    body:JSON.stringify({access_key:WEB3FORMS_KEY,subject:'Aanvraag gratis websiterapport: '+d.website,from_name:'websitekeuring.vlaanderen',replyto:d.email,
+      Website:d.website,Naam:d.naam,'E-mail':d.email,Belangrijkst:d.opmerking||'-',
+      Toestemming:'Eigenaar of mag beslissen, geeft toestemming om te keuren',Akkoord:'Gratis rapport, geen veiligheidsgarantie',botcheck:d.botcheck||''})})
+  .then(r=>r.json()).then(j=>{
+    if(!j.success)throw new Error(j.message);
+    f.reset();say('Bedankt! Uw aanvraag is verstuurd. U krijgt binnenkort een bevestiging per e-mail.','ok');
+  }).catch(()=>say(`Verzenden is niet gelukt. Probeer het opnieuw of mail naar ${AANVRAAG_EMAIL}.`,'warn'))
+  .finally(()=>{btn.disabled=false;btn.textContent='Gratis rapport aanvragen';});
 });
 }</script>
 </body></html>
