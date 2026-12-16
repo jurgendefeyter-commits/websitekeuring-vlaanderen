@@ -1,6 +1,6 @@
 # websitekeuring.vlaanderen
 
-Onafhankelijke websitekeuring (QA-dienst) voor kmo's door Jurgen De Feyter.
+Onafhankelijke websitekeuring (QA-dienst) voor kmo's.
 
 ## Inhoud
 
