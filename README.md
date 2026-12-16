@@ -18,6 +18,3 @@ Rapporten van echte klanten horen niet in deze repo: `scantool/runs/` staat in `
 
 De map `site/` wordt bij elke push naar `main` automatisch gepubliceerd via GitHub Pages (`.github/workflows/pages.yml`) op https://websitekeuring.vlaanderen.
 
-## Nog in te vullen
-
-- `site/privacy.html`: naam en adres van de verwerkingsverantwoordelijke (de AVG verplicht dit). Staan nu op "nog in te vullen".
