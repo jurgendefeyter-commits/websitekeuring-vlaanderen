@@ -16,9 +16,18 @@ async function writeSummary(runDir, data) {
   fs.writeFileSync(path.join(runDir, 'scores.json'), JSON.stringify(scores, null, 2));
   const { chromium } = require('playwright'); const b = await chromium.launch();
   const p = await b.newPage(); await p.goto('file://' + path.resolve(runDir, 'samenvatting.html'));
-  await p.pdf({ path: path.join(runDir, 'samenvatting.pdf'), format: 'A4', printBackground: true, pageRanges: '1' }); await b.close();
+  await p.pdf({ path: path.join(runDir, 'samenvatting.pdf'), format: 'A4', printBackground: true, pageRanges: '1', displayHeaderFooter: false }); await b.close();
 }
-module.exports = { writeSummary };
+
+// Technisch rapport als PDF. Zo hoeft niemand het via de browser af te drukken: die zet anders
+// het lokale bestandspad (met de gebruikersnaam) en de datum in de kop- en voettekst.
+async function writeReportPdf(runDir) {
+  const { chromium } = require('playwright'); const b = await chromium.launch();
+  const p = await b.newPage(); await p.goto('file://' + path.resolve(runDir, 'rapport.html'));
+  await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+  await p.pdf({ path: path.join(runDir, 'rapport.pdf'), format: 'A4', printBackground: true, displayHeaderFooter: false, preferCSSPageSize: true }); await b.close();
+}
+module.exports = { writeSummary, writeReportPdf };
 
 if (require.main === module) (async () => {
   const root = path.resolve(__dirname, '..');
@@ -55,7 +64,8 @@ if (require.main === module) (async () => {
   fs.writeFileSync(path.join(runDir, 'rapport.html'), renderReport({ scan: result, cases, tests, compared, previousRun: prevScan?.scannedAt, unchecked: findings.unchecked }));
   const prevScores = previous && fs.existsSync(path.join(hostDir, previous, 'scores.json')) ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'scores.json'), 'utf8')) : null;
   await writeSummary(runDir, { scan: result, findings, tests, cases, previousScores: prevScores });
+  await writeReportPdf(runDir);
   console.log(`\nKlaar. ${findings.length} bevindingen${previous ? `, ${compared.fixed.length} hersteld sinds vorige keuring` : ''}.`);
-  console.log(`Rapport: ${path.join(runDir, 'rapport.html')}`);
+  console.log(`Rapport: ${path.join(runDir, 'rapport.html')} (en rapport.pdf)`);
   console.log(`Samenvatting zaakvoerder: ${path.join(runDir, 'samenvatting.pdf')}`);
 })().catch((e) => { console.error(e); process.exit(1); });

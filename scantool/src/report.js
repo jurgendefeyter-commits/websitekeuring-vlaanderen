@@ -27,6 +27,8 @@ tr:last-child td{border-bottom:0}code,.mono{font:12.5px ui-monospace,SFMono-Regu
 .b-hoog{background:#fde2e1;color:#9b1c1c}.b-middel{background:#fdefd8;color:#8a4b00}.b-laag{background:#e6eef7;color:#1f4f7a}.b-te-beoordelen{background:#eceef2;color:#4a5160}
 .s-nieuw{background:#fde2e1;color:#9b1c1c}.s-open{background:#fdefd8;color:#8a4b00}.s-hersteld{background:#dcf3e3;color:#1c6b3a}.s-gevonden{background:#eceef2;color:#4a5160}
 .ok{color:#1c6b3a;font-weight:600}.nok{color:#9b1c1c;font-weight:600}.note{background:#fff;border-left:4px solid var(--accent);padding:12px 16px;border-radius:4px;color:var(--mute);font-size:14px}
+ol.fb{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 14px 14px 36px}ol.fb li{margin:6px 0}
+@page{size:A4;margin:14mm}@media print{body{background:#fff}main{padding:0}details{display:block}}
 details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}img.shot{max-width:100%;border:1px solid var(--line);margin-top:6px}
 </style></head><body><main>
 <header class="top"><div class="eyebrow">Websitekeuring · ${previousRun ? 'herkeuring' : 'eerste keuring'}</div>
@@ -82,6 +84,12 @@ ${unchecked.length || scan.cert?.viaProxy ? `<h2>Niet gecontroleerd</h2><p class
 <p class="note">Een waarschuwing is geen bewijs van een beveiligingslek. Deze keuring meldt uitsluitend wat binnen de afgesproken controles zichtbaar was. Ze wijzigt geen code, verstuurt geen formulieren, biedt geen herstellingen aan en geeft geen veiligheidsgarantie.
 ${Object.keys(scan.steekproef || {}).length ? ` Steekproef: per sectie werden hoogstens ${scan.sectionCap} pagina's bekeken; overgeslagen: ${esc(Object.entries(scan.steekproef).map(([k, v]) => `/${k}/ (${v})`).join(', '))}.` : ''}
 ${scan.robotsDisallow.length ? ` Volgens robots.txt werden deze paden overgeslagen: ${esc(scan.robotsDisallow.join(', '))}.` : ''}</p>
+
+<h2>Uw mening telt</h2>
+<p class="note">Websitekeuring is in een gratis proefperiode. Uw antwoord op deze drie korte vragen helpt mij de keuring te verbeteren. Antwoorden is volledig vrijblijvend: een korte e-mail volstaat.</p>
+<ol class="fb"><li>Heeft dit rapport u problemen getoond waarvan u nog niet op de hoogte was?</li>
+<li>Zou u deze websitekeuring aanbevelen aan een andere ondernemer?</li>
+<li>Welk bedrag zou u bereid zijn te betalen voor een dergelijke websitekeuring? € 0 · € 49 · € 99 · € 149 · € 249 of meer</li></ol>
 </main></body></html>`;
 }
 

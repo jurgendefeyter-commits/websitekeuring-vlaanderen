@@ -35,7 +35,11 @@ Opties:
 Het resultaat staat in `runs/<domein>/<tijdstip>/`:
 
 - `samenvatting.pdf` en `samenvatting.html`: rapport van 1 pagina voor de zaakvoerder, met een totaalscore, scores per categorie (klantcontact, werking, veiligheid, snelheid, vindbaarheid), wat goed is, en per probleem een oplossing en wie het moet oplossen
-- `rapport.html`: het technische keuringsrapport
+- `rapport.html` en `rapport.pdf`: het technische keuringsrapport, met onderaan drie feedbackvragen
+
+Bezorg de klant de PDF-bestanden die de tool maakt. Druk `rapport.html` niet zelf af via de browser: die zet het lokale bestandspad (met je gebruikersnaam) in de kop- en voettekst. De PDF's van de tool hebben geen kop- of voettekst, en als titel alleen "Websitekeuring <domein>".
+
+Na de keuring: zie `sjablonen/opvolgmail.md` voor de opvolgmail met de drie feedbackvragen.
 - `scan.json`, `testcases.json`, `testresultaten.json`, `bevindingen.json`: de ruwe gegevens
 - `playwright/`: screenshots van mislukte tests
 

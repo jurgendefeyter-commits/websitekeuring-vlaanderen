@@ -4,7 +4,7 @@ Onafhankelijke websitekeuring (QA-dienst) voor kmo's.
 
 ## Inhoud
 
-- `site/` – de huidige site: aanvraagpagina voor een gratis websiterapport (statische HTML, één bestand).
+- `site/` – de huidige site: aanvraagpagina voor een gratis websitekeuring (`index.html`) en de privacyverklaring (`privacy.html`).
 - `archive/aanbod-v1/` – de vorige aanbodpagina (gratis screening, herkeuring, kwartaalcontrole, QA op maat), ook bewaard als branch `archief-aanbod-v1` (de volledige repo zoals ze toen online stond).
 - `scantool/` – de keuringstool (Node.js + Playwright) die een site doorloopt en een Nederlandstalig rapport en een samenvatting van één pagina maakt. Zie `scantool/README.md`.
 
@@ -17,3 +17,7 @@ Rapporten van echte klanten horen niet in deze repo: `scantool/runs/` staat in `
 ## Publicatie
 
 De map `site/` wordt bij elke push naar `main` automatisch gepubliceerd via GitHub Pages (`.github/workflows/pages.yml`) op https://websitekeuring.vlaanderen.
+
+## Nog in te vullen
+
+- `site/privacy.html`: naam en adres van de verwerkingsverantwoordelijke (de AVG verplicht dit). Staan nu op "nog in te vullen".

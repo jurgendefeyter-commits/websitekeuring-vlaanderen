@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Websitekeuring · gratis rapport over uw website</title>
+<title>Websitekeuring · werkt uw website zoals uw klanten verwachten?</title>
 <meta name="description" content="Vraag gratis een rapport over uw website aan: een samenvatting van één pagina voor u en een technisch rapport voor uw webbouwer.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -18,9 +18,9 @@ h2{font-size:clamp(26px,3.4vw,38px);letter-spacing:-.01em;margin-bottom:14px}
 h3{font-size:19px;margin-bottom:6px}
 p{margin:0 0 12px;max-width:64ch}
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center;padding:36px 0 64px}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center;padding:36px 20px 64px}
 .hero p.lead{font-size:18.5px;color:var(--mute);margin-top:18px}
-.pricebox{display:flex;align-items:baseline;gap:12px;margin:22px 0 6px}
+.pricebox{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:22px 0 6px}
 .pricebox b{font-size:46px;letter-spacing:-.02em;line-height:1}.pricebox span{color:var(--mute)}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:8px;border:0;background:var(--acc);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
 .btn:hover{filter:brightness(1.07)}
@@ -63,8 +63,20 @@ textarea{min-height:96px;resize:vertical}
 .msg.show{display:block}.msg.ok{background:light-dark(#e9f6ec,#16261a)}.msg.warn{background:light-dark(#fff4ee,#2a1d16)}
 dl{margin:18px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;font-size:16px}dt{color:var(--mute)}dd{margin:0}
 .blank{color:var(--acc-ink)}.dark .blank{color:#ff7a3d}.dark dt{color:#b3b8c0}
+.hero p.sub{color:var(--mute)}
+.kicker{color:var(--acc);font-size:18px;margin:-4px 0 18px}
+.about{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px}
+ul.ticks{list-style:none;padding:0;margin:10px 0 0}ul.ticks li{padding-left:26px;position:relative;margin:7px 0;color:inherit}
+ul.ticks li::before{content:"";position:absolute;left:2px;top:.45em;width:12px;height:7px;border-left:2.5px solid var(--acc);border-bottom:2.5px solid var(--acc);transform:rotate(-45deg)}
+.dark ul.ticks li{color:#d6d9de}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:34px}
+.stats div{background:#1c1e21;border-top:3px solid var(--acc);padding:20px}
+.stats b{display:block;font-size:clamp(24px,2.6vw,32px);letter-spacing:-.01em;line-height:1.1}.stats span{display:block;color:#b3b8c0;font-size:14.5px;margin-top:6px}
+.why{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px;align-items:start}
+.card2{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px}
+.priv,.dark form .priv{font-size:14px;color:var(--mute);margin:0}.priv a{color:var(--acc-ink)}
 footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
-@media(max-width:960px){.hero,.order{grid-template-columns:1fr}.checks{grid-template-columns:repeat(2,minmax(0,1fr))}.get,.steps{grid-template-columns:1fr}}
+@media(max-width:960px){.hero,.order,.about,.why{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.checks{grid-template-columns:repeat(2,minmax(0,1fr))}.get,.steps{grid-template-columns:1fr}}
 @media(max-width:560px){.checks{grid-template-columns:1fr}.cat{grid-template-columns:92px minmax(0,1fr) 30px}}
 </style></head><body>
 <header><div class="w"><div class="logo">websitekeuring<span>.</span>vlaanderen</div><a class="small" href="#aanvragen">Rapport aanvragen</a></div></header>
@@ -72,18 +84,19 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <main>
 <div class="w hero">
 <div>
-<h1>Een eerlijk rapport over uw website</h1>
-<p class="lead">Ik test uw website als onafhankelijke kwaliteitscontroleur. U krijgt een samenvatting van één pagina in gewone taal, en een technisch rapport waarmee uw webbouwer meteen aan de slag kan.</p>
-<div class="pricebox"><b>Gratis</b><span>en vrijblijvend</span></div>
-<a class="btn" href="#aanvragen">Vraag uw gratis rapport aan</a>
-<p class="note">Ik keur alleen websites waarvan de eigenaar het zelf vraagt.</p>
+<h1>Werkt uw website zoals uw klanten verwachten?</h1>
+<p class="lead">Een professionele, onafhankelijke websitekeuring door een ISTQB-gecertificeerd softwaretester met meer dan 20 jaar IT-ervaring.</p>
+<p class="sub">Ontdek technische fouten, gebruiksproblemen en mogelijke verbeterpunten die u zelf misschien niet opmerkt. U ontvangt een overzichtelijk rapport in begrijpelijke taal en een technisch detailrapport voor uw webbouwer.</p>
+<div class="pricebox"><b>Gratis</b><span>en volledig vrijblijvend tijdens de proefperiode</span></div>
+<a class="btn" href="#aanvragen">Vraag uw gratis websitekeuring aan</a>
+<p class="note">Geen abonnement. Geen verborgen kosten. Geen aankoopverplichting.<br>Ik keur alleen websites waarvan de eigenaar het zelf vraagt.</p>
 </div>
 <div class="rep" aria-label="Voorbeeld van een rapport van één pagina">
 <div class="top"><span>Websitekeuring · samenvatting</span><span>voorbeeld</span></div>
 <div class="score"><div class="ring" style="--v:84"><div><span><b>84</b><small>op 100</small></span></div></div>
-<p><b>Goed, met één dringend punt.</b><br>Het offerteformulier toont na verzenden geen bevestiging. Mogelijk komen aanvragen niet aan.</p></div>
+<p><b>Goed, met één dringend punt.</b><br>De knop "Offerte aanvragen" in het menu leidt naar een pagina die niet bestaat. Bezoekers vinden uw offerteformulier zo niet.</p></div>
 <div id="cats"></div>
-<div class="adv"><b>Eerst doen</b>Laat uw webbouwer het offerteformulier nakijken. Het technische rapport bevat de teststappen en het tijdstip.</div>
+<div class="adv"><b>Eerst doen</b>Laat uw webbouwer de link naar het offerteformulier herstellen. Het technische rapport toont de pagina en het tijdstip.</div>
 <p class="tag">Fictief voorbeeld van een installateur met online offertes.</p>
 </div>
 </div>
@@ -102,7 +115,28 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <div class="checks" id="checks"></div>
 </div></section>
 
-<section style="padding-top:0"><div class="w">
+<section class="dark" id="wie"><div class="w">
+<h2>Wie zit achter Websitekeuring?</h2>
+<h3 class="kicker">Professionele expertise achter elke keuring</h3>
+<div class="about">
+<div>
+<p>Websitekeuring is een onafhankelijk initiatief van een ervaren IT-professional met meer dan 20 jaar ervaring in de IT-sector, waarvan ruim 7 jaar gespecialiseerd in softwaretesting en kwaliteitsbewaking.</p>
+<p>Als ISTQB-gecertificeerd softwaretester heb ik ervaring opgebouwd bij verschillende grote Belgische en internationale organisaties, onder meer binnen de financiële sector, mobiliteit, openbare dienstverlening en nutsvoorzieningen.</p>
+<p>Met Websitekeuring wil ik die professionele testervaring toegankelijk maken voor Vlaamse zelfstandigen en kmo's. Daarom ontwikkelde ik een eigen geautomatiseerde keuringstool, gecombineerd met een persoonlijke beoordeling van de resultaten.</p>
+<p>U krijgt een onafhankelijke beoordeling, zonder commercieel belang bij eventuele herstellingen.</p>
+</div>
+<div><h3>Mijn dagelijkse expertise omvat onder andere</h3>
+<ul class="ticks"><li>Functioneel testen van software en webapplicaties</li><li>Geautomatiseerde softwaretesten</li><li>Testen van complexe bedrijfsprocessen</li><li>Performantie- en betrouwbaarheidstesten</li><li>Risicoanalyse en kwaliteitsbewaking</li><li>Het identificeren en documenteren van softwareproblemen</li></ul></div>
+</div>
+<div class="stats">
+<div><b>20+ jaar</b><span>IT-ervaring</span></div>
+<div><b>7+ jaar</b><span>Softwaretesting</span></div>
+<div><b>ISTQB</b><span>Certified Tester Foundation Level</span></div>
+<div><b>100% onafhankelijk</b><span>Geen verkoop van herstellingen</span></div>
+</div>
+</div></section>
+
+<section><div class="w">
 <h2>Zo gaat het</h2>
 <div class="steps">
 <div><span class="n">Stap 1</span><h3>U vraagt het aan</h3><p>Via het formulier hieronder. U bevestigt dat u over de website mag beslissen.</p></div>
@@ -111,9 +145,23 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 </div>
 </div></section>
 
+<section style="padding-top:0" id="gratis"><div class="w why">
+<div>
+<h2>Waarom is de websitekeuring momenteel gratis?</h2>
+<p>Websitekeuring bevindt zich momenteel in een vrijblijvende proefperiode.</p>
+<p>Na jarenlang professionele software en bedrijfsapplicaties te hebben getest, wil ik onderzoeken of er bij Vlaamse zelfstandigen en kmo's behoefte bestaat aan een onafhankelijke kwaliteitscontrole van hun website.</p>
+<p>Veel ondernemingen investeren in de ontwikkeling van een website, maar beschikken zelf niet over de technische kennis of middelen om de kwaliteit ervan regelmatig te controleren. Met dit initiatief wil ik daar verandering in brengen.</p>
+<p>Tijdens deze proefperiode bied ik de websitekeuring volledig gratis aan. Zo kan ik mijn eigen testsoftware verder verfijnen, de rapportering verbeteren en nagaan welke informatie voor ondernemers werkelijk waardevol is.</p>
+<p>Uw feedback achteraf is bijzonder welkom, maar volledig vrijblijvend.</p>
+</div>
+<div class="card2"><h3>Wat betekent dit concreet voor u?</h3>
+<ul class="ticks"><li>Volledig gratis websitekeuring</li><li>Geen verborgen kosten</li><li>Geen abonnement</li><li>Geen aankoopverplichting</li><li>Geen commerciële verplichtingen achteraf</li><li>Geen verkoop van herstellingen</li></ul>
+<p class="note">Op termijn kan Websitekeuring uitgroeien tot een betalende dienstverlening. Een keuring die u tijdens deze gratis proefperiode aanvraagt, blijft uiteraard kosteloos.</p></div>
+</div></section>
+
 <section class="dark" id="aanvragen"><div class="w order">
 <div>
-<h2>Vraag uw gratis rapport aan</h2>
+<h2>Vraag uw gratis websitekeuring aan</h2>
 <p>Vul het adres van uw website in en laat weten wat voor u het belangrijkst is, bijvoorbeeld een offerteformulier of de webshop. Ik bevestig uw aanvraag per e-mail. Andere vragen? Mail gerust naar het adres hieronder.</p>
 <dl>
 <dt>E-mail</dt><dd><a href="mailto:info@websitekeuring.vlaanderen" style="color:inherit">info@websitekeuring.vlaanderen</a></dd>
@@ -127,13 +175,14 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <label class="chk"><input type="checkbox" name="toestemming" required><span>Ik ben eigenaar van deze website of mag erover beslissen, en ik geef toestemming om ze te keuren.</span></label>
 <label class="chk"><input type="checkbox" name="akkoord" required><span>Ik begrijp dat het rapport gratis is en geen veiligheidsgarantie geeft.</span></label>
 <input type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
+<p class="priv">Uw gegevens gebruik ik alleen om uw aanvraag te behandelen. Lees meer in de <a href="privacy.html">privacyverklaring</a>.</p>
 <div class="msg" id="m" role="status"></div>
-<button class="btn" type="submit">Gratis rapport aanvragen</button>
+<button class="btn" type="submit">Vraag uw gratis websitekeuring aan</button>
 </form>
 </div></section>
 </main>
 
-<footer><div class="w">Websitekeuring is een zelfstandige QA-dienst. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en het rapport geeft geen veiligheidsgarantie.</div></footer>
+<footer><div class="w">Websitekeuring is een onafhankelijk initiatief rond digitale kwaliteitscontrole. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en het rapport geeft geen veiligheidsgarantie. <a href="privacy.html" style="color:inherit">Privacyverklaring</a></div></footer>
 
 <script>{
 // Contactadres, zichtbaar op de pagina.
@@ -167,7 +216,7 @@ f.addEventListener('submit',e=>{
     if(!j.success)throw new Error(j.message);
     f.reset();say('Bedankt! Uw aanvraag is verstuurd. U krijgt binnenkort een bevestiging per e-mail.','ok');
   }).catch(()=>say(`Verzenden is niet gelukt. Probeer het opnieuw of mail naar ${AANVRAAG_EMAIL}.`,'warn'))
-  .finally(()=>{btn.disabled=false;btn.textContent='Gratis rapport aanvragen';});
+  .finally(()=>{btn.disabled=false;btn.textContent='Vraag uw gratis websitekeuring aan';});
 });
 }</script>
 </body></html>
