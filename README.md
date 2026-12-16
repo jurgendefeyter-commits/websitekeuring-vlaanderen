@@ -10,7 +10,7 @@ Onafhankelijke websitekeuring (QA-dienst) voor kmo's.
 
 ## Nog te doen
 
-- Het formulier verstuurt via Web3Forms naar qa@websitekeuring.vlaanderen. Vul de toegangssleutel in bij `WEB3FORMS_KEY` onderaan `site/index.html`.
+- Het formulier verstuurt via Web3Forms naar qa@websitekeuring.vlaanderen. De toegangssleutel staat in `WEB3FORMS_KEY` onderaan `site/index.html`.
 
 Rapporten van echte klanten horen niet in deze repo: `scantool/runs/` staat in `.gitignore`.
 
