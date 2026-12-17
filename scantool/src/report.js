@@ -1,4 +1,6 @@
 // Stap 4: Nederlandstalig HTML-rapport (zaakvoerder + webbouwer).
+const fs = require('fs'); const path = require('path');
+const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')).toString('base64');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (iso) => new Date(iso).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long', timeStyle: 'short' });
 const badge = (p) => `<span class="b b-${p.replace(' ', '-')}">${esc(p)}</span>`;
@@ -17,7 +19,7 @@ function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [
 :root{--ink:#1d2433;--mute:#5b6475;--line:#e3e6ec;--bg:#f7f8fa;--accent:#1f5f8b}
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 main{max-width:1040px;margin:0 auto;padding:32px 20px 64px}header.top{border-bottom:3px solid var(--accent);padding-bottom:12px;margin-bottom:24px}
-.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}h1{margin:4px 0 2px;font-size:28px}h2{margin:36px 0 10px;font-size:20px}
+img.logo{height:40px;width:auto;display:block;margin-bottom:14px}.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}h1{margin:4px 0 2px;font-size:28px}h2{margin:36px 0 10px;font-size:20px}
 .meta{color:var(--mute);font-size:14px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}.card .v{font-size:26px;font-weight:650}.card .l{color:var(--mute);font-size:13px}
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}
@@ -31,7 +33,7 @@ ol.fb{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14p
 @page{size:A4;margin:14mm}@media print{body{background:#fff}main{padding:0}details{display:block}}
 details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}img.shot{max-width:100%;border:1px solid var(--line);margin-top:6px}
 </style></head><body><main>
-<header class="top"><div class="eyebrow">Websitekeuring · ${previousRun ? 'herkeuring' : 'eerste keuring'}</div>
+<header class="top"><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Websitekeuring · ${previousRun ? 'herkeuring' : 'eerste keuring'}</div>
 <h1>${esc(new URL(o).hostname)}</h1><div class="meta"><a href="samenvatting.pdf">Samenvatting voor de zaakvoerder (1 pagina, PDF)</a></div><div class="meta">Gecontroleerd op ${fmt(scan.scannedAt)}${previousRun ? ` · vergeleken met keuring van ${fmt(previousRun)}` : ''}</div></header>
 
 <div class="cards">

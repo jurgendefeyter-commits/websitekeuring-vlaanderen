@@ -1,6 +1,8 @@
 // Rapport van 1 pagina voor de zaakvoerder: totaalscore, scores per categorie,
 // en per probleem een advies en wie het moet oplossen.
 
+const fs = require('fs'); const path = require('path');
+const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')).toString('base64');
 const CATS = [
   { id: 'veiligheid', naam: 'Veiligheid en security', gewicht: 35, uitleg: 'Is de site beveiligd volgens de gangbare afspraken?' },
   { id: 'klant', naam: 'Klantcontact en aanvragen', gewicht: 25, uitleg: 'Kunnen klanten u bereiken en werken uw formulieren?' },
@@ -127,10 +129,10 @@ table{width:100%;border-collapse:collapse;font-size:11px;line-height:1.35}th{tex
 td{padding:4px 6px;border-bottom:1px solid #e8ebf0;vertical-align:top}.u{display:inline-block;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:650;white-space:nowrap}
 .who{font-weight:600;color:#1f5f8b}.good{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding:0;list-style:none;font-size:12px}.good li:before{content:'✓ ';color:#1c6b3a;font-weight:700}
 .do{margin-top:8px;background:#f2f6fa;border-left:4px solid #1f5f8b;padding:9px 12px;font-size:12px}.do ol{margin:4px 0 0;padding-left:18px}
-.foot{margin-top:auto;padding-top:8px;border-top:1px solid #e3e6ec;color:#6b7386;font-size:9.5px}
+img.logo{height:30px;width:auto;display:block;margin-bottom:8px}.foot{margin-top:auto;padding-top:8px;border-top:1px solid #e3e6ec;color:#6b7386;font-size:9.5px}
 @media print{body{background:#fff}.page{margin:0}}
 </style></head><body><div class="page">
-<div class="top"><div><div class="eyebrow">Websitekeuring · samenvatting</div><h1>${esc(host)}</h1></div>
+<div class="top"><div><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Samenvatting</div><h1>${esc(host)}</h1></div>
 <div class="meta">Keuring van ${esc(date)}<br>${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} pagina's · ${judged} klantprocessen getest</div></div>
 
 <div class="hero"><div class="ring"><svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="${R}" fill="none" stroke="#eef1f5" stroke-width="13"/>
