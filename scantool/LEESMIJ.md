@@ -37,7 +37,7 @@ npm install
 npx playwright install chromium
 ```
 
-Het eerste haalt de onderdelen op (map `node_modules`, ongeveer 15 MB). Het tweede haalt de browser die de tool gebruikt (ongeveer 150 MB). Op Linux is soms ook `npx playwright install-deps chromium` nodig; op Windows en Mac niet.
+Het eerste haalt de onderdelen op (map `node_modules`, ongeveer 20 MB). Het tweede haalt de browser die de tool gebruikt (ongeveer 150 MB). Op Linux is soms ook `npx playwright install-deps chromium` nodig; op Windows en Mac niet.
 
 ## 3. Wordfence-sleutel aanmaken en instellen
 
