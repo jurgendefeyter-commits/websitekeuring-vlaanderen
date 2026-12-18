@@ -5,7 +5,7 @@
   "scripts": {
     "keuring": "node src/keuring.js",
     "testsite": "node testsite/server.js",
-    "testsite:hersteld": "FIXED=1 node testsite/server.js",
+    "testsite:hersteld": "node testsite/server.js --hersteld",
     "lekken-bijwerken": "node src/lekken.js"
   },
   "keywords": [],
@@ -15,5 +15,8 @@
     "@playwright/test": "^1.63.0",
     "playwright": "^1.63.0"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
 }

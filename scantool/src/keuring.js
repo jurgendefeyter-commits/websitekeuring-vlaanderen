@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Gebruik: node src/keuring.js <url> [--max-paginas 100] [--extern] [--vertraging 300]
 // Doet scan -> testcases -> Playwright-tests -> rapport, en vergelijkt met de vorige keuring.
-const fs = require('fs'); const path = require('path'); const { spawnSync } = require('child_process');
+const fs = require('fs'); const path = require('path'); const { pathToFileURL } = require('url'); const { spawnSync } = require('child_process');
 const { scan } = require('./scan'); const { security } = require('./security'); const { identify } = require('./identify');
 const { testResults, buildFindings, compare } = require('./findings'); const { renderReport } = require('./report'); const { renderSummary } = require('./summary');
 
@@ -15,7 +15,7 @@ async function writeSummary(runDir, data) {
   fs.writeFileSync(path.join(runDir, 'samenvatting.html'), html);
   fs.writeFileSync(path.join(runDir, 'scores.json'), JSON.stringify(scores, null, 2));
   const { chromium } = require('playwright'); const b = await chromium.launch();
-  const p = await b.newPage(); await p.goto('file://' + path.resolve(runDir, 'samenvatting.html'));
+  const p = await b.newPage(); await p.goto(pathToFileURL(path.resolve(runDir, 'samenvatting.html')).href);
   await p.pdf({ path: path.join(runDir, 'samenvatting.pdf'), format: 'A4', printBackground: true, pageRanges: '1', displayHeaderFooter: false }); await b.close();
 }
 
@@ -23,7 +23,7 @@ async function writeSummary(runDir, data) {
 // het lokale bestandspad (met de gebruikersnaam) en de datum in de kop- en voettekst.
 async function writeReportPdf(runDir) {
   const { chromium } = require('playwright'); const b = await chromium.launch();
-  const p = await b.newPage(); await p.goto('file://' + path.resolve(runDir, 'rapport.html'));
+  const p = await b.newPage(); await p.goto(pathToFileURL(path.resolve(runDir, 'rapport.html')).href);
   await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
   await p.pdf({ path: path.join(runDir, 'rapport.pdf'), format: 'A4', printBackground: true, displayHeaderFooter: false, preferCSSPageSize: true }); await b.close();
 }

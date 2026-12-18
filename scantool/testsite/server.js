@@ -1,6 +1,6 @@
 // Lokale testsite met bewuste fouten. FIXED=1 start de "herstelde" versie.
 const http = require('http');
-const FIXED = process.env.FIXED === '1';
+const FIXED = process.env.FIXED === '1' || process.argv.includes('--hersteld');
 const PORT = Number(process.env.PORT || 4321);
 
 const nav = `<nav><a href="/">Home</a> <a href="/over-ons">Over ons</a> <a href="/agenda">Agenda</a>
