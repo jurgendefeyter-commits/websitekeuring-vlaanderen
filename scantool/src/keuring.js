@@ -42,6 +42,8 @@ if (require.main === module) (async () => {
   console.log('   Passieve securitycontroles');
   result.security = await security(result);
   result.security.meldingen.forEach((m) => console.log(`   [${m.ernst}] ${m.titel}`));
+  const dringend = result.security.meldingen.filter((m) => m.dringend);
+  if (dringend.length) console.log(`\n   !! DEZELFDE DAG MELDEN aan de eigenaar (niet wachten op het rapport):\n${dringend.map((m) => `      - ${m.titel}`).join('\n')}\n`);
   fs.writeFileSync(path.join(runDir, 'scan.json'), JSON.stringify(result, null, 2));
 
   console.log('2/4 Testcases afleiden');

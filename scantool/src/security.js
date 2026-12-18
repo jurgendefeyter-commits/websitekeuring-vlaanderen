@@ -2,6 +2,7 @@
 // Regels: enkel GET/HEAD, geen login-pogingen, geen formulieren, geen fuzzing,
 // en nooit pagina's openen die een taak kunnen starten (cron, sync, import, install, update).
 const { chromium, request: pwRequest } = require('playwright');
+const lekken = require('./lekken');
 
 const UA = 'Websitekeuring-demo/0.1 (+toestemming eigenaar)';
 const NEVER = /(cron|sync|import|install|upgrade|update|setup|delete|remove|reset|logout|action=)/i;
@@ -28,6 +29,7 @@ const SENSITIVE = [
   { path: '/.DS_Store', test: (t) => t.startsWith('\u0000\u0000\u0000\u0001Bud1'), naam: 'mapoverzicht van een Mac (.DS_Store)', ernst: 'laag' },
   { path: '/backup.zip', test: (t, ct) => /zip|octet/.test(ct || ''), naam: 'reservekopie (backup.zip)', ernst: 'hoog', head: true },
   { path: '/backup.sql', test: (t) => /CREATE TABLE|INSERT INTO/i.test(t), naam: 'databankexport (backup.sql)', ernst: 'hoog' },
+  { path: '/.htpasswd', test: (t) => /^[^:\s<]+:(\$apr1\$|\$2[aby]\$|\{SHA\}|\$[156]\$|[A-Za-z0-9./]{13}$)/m.test(t), naam: 'wachtwoordbestand (.htpasswd)', ernst: 'hoog' },
   { path: '/dump.sql', test: (t) => /CREATE TABLE|INSERT INTO/i.test(t), naam: 'databankexport (dump.sql)', ernst: 'hoog' },
 ];
 const LISTING_DIRS = ['/wp-content/uploads/', '/wp-content/plugins/', '/wp-includes/', '/images/', '/media/', '/uploads/', '/files/', '/backup/'];
@@ -39,6 +41,42 @@ const LOGIN_PAGES = [
 ];
 
 function cmp(a, b) { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; }
+
+// Eerste 4 tekens van een geheim, de rest afgeschermd. De waarde zelf wordt nooit bewaard.
+const mask = (v) => String(v).slice(0, 4) + '…';
+const regDomain = (h) => h.replace(/^www\./, '').split('.').slice(-2).join('.');
+
+// Sleutels en wachtwoorden in publieke JavaScript- en HTML-bestanden.
+// Vast: herkenbare echte sleutels. Aanwijzing: iets dat op een wachtwoord lijkt.
+const SECRETS = [
+  { re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/, naam: 'private sleutel', vast: true },
+  { re: /\bAKIA[0-9A-Z]{16}\b/, naam: 'Amazon-toegangssleutel', vast: true },
+  { re: /\bsk_live_[0-9a-zA-Z]{20,}\b/, naam: 'geheime Stripe-sleutel', vast: true },
+  { re: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/, naam: 'Slack-token', vast: true },
+  { re: /\b(?:ghp|gho|ghs)_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{40,}\b/, naam: 'GitHub-token', vast: true },
+  { re: /\bSG\.[\w-]{22}\.[\w-]{43}\b/, naam: 'SendGrid-sleutel', vast: true },
+  { re: /\b[0-9a-f]{32}-us\d{1,2}\b/, naam: 'Mailchimp-sleutel', vast: true },
+  { re: /\b(?:db_?pass(?:word)?|passwd|password|wachtwoord|pwd)["']?\s*[:=]\s*["']([^"'\s]{6,64})["']/i, naam: 'wachtwoord', vast: false,
+    ok: (v) => /[\d!@#$%^&*?]/.test(v) && !/^[A-Za-z ]+$/.test(v) && !/[{}<>]|\$\{|%s|\*\*\*/.test(v) },
+];
+const COMMENT_SECRET = /\b(password|wachtwoord|passwd|pwd|api[_-]?key|secret|token)\b\s*[:=]\s*\S{4,}/i;
+// API-velden die een anonieme bezoeker normaal niet hoort te zien.
+const GEVOELIG_VELD = /^(e-?mail|email_?address|user_?email|author_?email|billing_?(email|phone|address_?\d?)|phone|telefoon|gsm|mobile|password|user_?pass|pass(word)?_?hash|hash|token|secret|ip|ip_?address|author_?ip|address|adres|birth_?date|geboortedatum)$/i;
+function sensitiveFields(json) {
+  const found = new Set(); let records = 0;
+  const walk = (o, depth) => {
+    if (depth > 6 || !o || typeof o !== 'object') return;
+    if (Array.isArray(o)) { o.slice(0, 200).forEach((x) => walk(x, depth + 1)); return; }
+    let hit = false;
+    for (const [k, v] of Object.entries(o)) {
+      if (GEVOELIG_VELD.test(k) && typeof v === 'string' && v.trim() && (!/mail/i.test(k) || /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v))) { found.add(k); hit = true; }
+      else if (v && typeof v === 'object') walk(v, depth + 1);
+    }
+    if (hit) records++;
+  };
+  walk(json, 0);
+  return { velden: [...found], records };
+}
 
 async function doh(api, name, type) {
   try { const r = await api.get(`https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${type}`, { timeout: 10000 });
@@ -57,7 +95,7 @@ async function security(scan) {
     if (NEVER.test(p)) throw new Error('weigering: pad kan een actie starten');
     const r = await api.fetch(origin + p, { method: opts.head ? 'HEAD' : 'GET', timeout: 15000, maxRedirects: opts.follow === false ? 0 : 5 });
     const ct = r.headers()['content-type'] || ''; const body = opts.head ? '' : (await r.body()).subarray(0, 200000).toString('latin1');
-    await sleep(250); return { status: r.status(), ct, body, url: r.url(), headers: r.headers() };
+    await sleep(250); return { status: r.status(), ct, body, url: r.url(), headers: r.headers(), headersArray: r.headersArray() };
   };
 
   // Basislijn: wat geeft de server voor een pagina die zeker niet bestaat? (sommige sites antwoorden altijd 200)
@@ -89,6 +127,15 @@ async function security(scan) {
   const browser = await chromium.launch(); const ctx = await browser.newContext({ userAgent: UA, ignoreHTTPSErrors: true });
   await ctx.route('**/*', (r) => (['GET', 'HEAD'].includes(r.request().method()) ? r.continue() : r.abort()));
   const page = await ctx.newPage();
+  // API-oproepen en scripts die de browser zelf doet bij een gewoon bezoek (alleen van de eigen site).
+  const apiSeen = []; const scriptUrls = new Set(); const pluginVers = new Map(); let wpVersion = null;
+  page.on('response', async (r) => {
+    try {
+      const u = r.url(); if (new URL(u).origin !== origin) return; const ct = r.headers()['content-type'] || '';
+      if (/javascript/.test(ct) || /\.js(\?|$)/.test(u)) scriptUrls.add(u);
+      else if (/json/.test(ct) && r.request().resourceType() !== 'document') { const b = await r.body(); if (b.length < 2e6) apiSeen.push({ url: u, body: b.toString('utf8') }); }
+    } catch { /* antwoord niet meer beschikbaar */ }
+  });
   try {
     await page.goto(origin + '/', { waitUntil: 'load', timeout: 30000 });
     await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
@@ -98,20 +145,21 @@ async function security(scan) {
       assets: [...document.querySelectorAll('script[src], link[rel=stylesheet][href]')].map((e) => e.src || e.href),
     }));
     out.gegevens.jquery = info.jquery; out.gegevens.generator = info.generator;
-    if (info.jquery && cmp(info.jquery, '3.5.0') < 0) M({ key: 'sec|jquery-oud', ernst: cmp(info.jquery, '1.9.0') < 0 ? 'hoog' : 'middel', titel: `Verouderde jQuery ${info.jquery}`,
+    if (info.jquery && cmp(info.jquery, '3.5.0') < 0) M({ key: 'sec|jquery-oud', zekerheid: 'aanwijzing', ernst: cmp(info.jquery, '1.9.0') < 0 ? 'hoog' : 'middel', titel: `Verouderde jQuery ${info.jquery}`,
       klant: `De site gebruikt een oude versie van de bibliotheek jQuery (${info.jquery}) met publiek bekende beveiligingsproblemen.`,
       tech: `jQuery ${info.jquery} < 3.5.0: o.a. CVE-2020-11022 en CVE-2020-11023 (XSS), ${cmp(info.jquery, '3.4.0') < 0 ? 'CVE-2019-11358 (prototype pollution), ' : ''}bijwerken naar 3.7+.`, wie: 'Webbouwer' });
-    if (info.bootstrap && cmp(info.bootstrap, '3.4.1') < 0) M({ key: 'sec|bootstrap-oud', ernst: 'middel', titel: `Verouderde Bootstrap ${info.bootstrap}`,
+    if (info.bootstrap && cmp(info.bootstrap, '3.4.1') < 0) M({ key: 'sec|bootstrap-oud', zekerheid: 'aanwijzing', ernst: 'middel', titel: `Verouderde Bootstrap ${info.bootstrap}`,
       klant: `De site gebruikt een oude versie van Bootstrap (${info.bootstrap}) met bekende beveiligingsproblemen.`, tech: `Bootstrap ${info.bootstrap} < 3.4.1: CVE-2019-8331, CVE-2018-14040/14041/14042 (XSS).`, wie: 'Webbouwer' });
     const wp = (info.generator || '').match(/WordPress\s+([\d.]+)/i); const jm = (info.generator || '').match(/Joomla!?\s*-?\s*([\d.]+)?/i);
     if (wp || (jm && jm[1])) M({ key: 'sec|cms-versie', ernst: 'laag', titel: 'De exacte CMS-versie is zichtbaar',
       klant: `Iedereen kan zien dat de site op ${wp ? 'WordPress ' + wp[1] : 'Joomla ' + jm[1]} draait. Op zich geen lek, maar het helpt aanvallers bij het zoeken naar bekende zwakheden.`,
       tech: `meta generator: ${info.generator}. Verbergen en vooral: CMS, thema en plugins up-to-date houden.`, wie: 'Webbouwer' });
-    const plugins = [...new Set(info.assets.map((u) => { const m = u.match(/\/wp-content\/plugins\/([^/]+)\/.*?[?&]ver=(\d{1,3}(?:\.\d{1,4}){1,3})(?![\d])/); return m ? `${m[1]} ${m[2]}` : null; }).filter(Boolean))];
-    out.gegevens.plugins = plugins;
-    if (plugins.length) M({ key: 'sec|plugin-versies', ernst: 'te beoordelen', titel: `${plugins.length} plugins met zichtbare versie`,
-      klant: `Er zijn ${plugins.length} uitbreidingen (plugins) met hun versienummer zichtbaar. Laat de webbouwer nagaan of ze allemaal up-to-date zijn: verouderde plugins zijn de meest voorkomende oorzaak van gehackte WordPress-sites.`,
-      tech: plugins.join(', ') + '. Vergelijken met WPScan/Patchstack/NVD; deze keuring raadpleegt die databanken (nog) niet.', wie: 'Webbouwer' });
+    if (wp) wpVersion = wp[1];
+    for (const u of info.assets) {
+      const m = u.match(/\/wp-content\/plugins\/([a-z0-9._-]+)\//i); if (!m) continue;
+      const v = (u.match(/[?&]ver=(\d{1,3}(?:\.\d{1,4}){1,3})(?![\d])/) || [])[1] || null;
+      if (!pluginVers.has(m[1]) || (!pluginVers.get(m[1]) && v)) pluginVers.set(m[1], v);
+    }
 
     // Cookies die de site zelf zet
     const cookies = (await ctx.cookies()).filter((c) => c.domain.replace(/^\./, '').endsWith(bare));
@@ -120,9 +168,15 @@ async function security(scan) {
     const sessionLike = cookies.filter((c) => !analytics.test(c.name) && /sess|sid|token|auth|login|wordpress|woocommerce|wp_|PHPSESSID|^[0-9a-f]{32}$/i.test(c.name));
     const noSecure = cookies.filter((c) => !c.secure && origin.startsWith('https'));
     const noHttpOnly = sessionLike.filter((c) => !c.httpOnly);
-    if (noSecure.length || noHttpOnly.length) M({ key: 'sec|cookies', ernst: noHttpOnly.length ? 'middel' : 'laag', titel: 'Cookies zonder beveiligingsvlaggen',
+    // SameSite uit de ruwe Set-Cookie-headers: de browser vult een ontbrekende waarde zelf in.
+    let rawCookies = []; try { rawCookies = (await get('/')).headersArray.filter((x) => x.name.toLowerCase() === 'set-cookie').map((x) => x.value); } catch { /* geen */ }
+    const sessionNames = new Set(sessionLike.map((c) => c.name));
+    const noSameSite = rawCookies.filter((v) => !/;\s*samesite=/i.test(v)).map((v) => v.split('=')[0].trim())
+      .filter((n) => sessionNames.has(n) || (!analytics.test(n) && /sess|sid|token|auth|login|PHPSESSID/i.test(n)));
+    if (noSecure.length || noHttpOnly.length || noSameSite.length) M({ key: 'sec|cookies', ernst: noHttpOnly.length ? 'middel' : 'laag', titel: 'Cookies zonder beveiligingsvlaggen',
       klant: 'Sommige cookies van de site zijn niet volledig afgeschermd. Bij een ander lek kan een aanvaller ze makkelijker onderscheppen of uitlezen.',
-      tech: [noSecure.length ? `Zonder Secure: ${noSecure.map((c) => c.name).join(', ')}` : '', noHttpOnly.length ? `Sessiecookie zonder HttpOnly: ${noHttpOnly.map((c) => c.name).join(', ')}` : ''].filter(Boolean).join(' · '), wie: 'Webbouwer of hostingpartij' });
+      tech: [noSecure.length ? `Zonder Secure: ${noSecure.map((c) => c.name).join(', ')}` : '', noHttpOnly.length ? `Sessiecookie zonder HttpOnly: ${noHttpOnly.map((c) => c.name).join(', ')}` : '',
+        noSameSite.length ? `Sessiecookie zonder SameSite: ${[...new Set(noSameSite)].join(', ')}` : ''].filter(Boolean).join(' · '), wie: 'Webbouwer of hostingpartij' });
   } catch (e) { out.nietGecontroleerd.push('bibliotheken en cookies (' + e.message.split('\n')[0] + ')'); }
   await browser.close();
 
@@ -135,11 +189,79 @@ async function security(scan) {
   if (insecureForms.length) M({ key: 'sec|formulier-http', ernst: 'hoog', titel: 'Formulieren versturen gegevens onbeveiligd',
     klant: 'Gegevens die klanten in een formulier invullen, worden zonder versleuteling verstuurd en kunnen onderweg meegelezen worden.', tech: insecureForms.slice(0, 5).join(', '), wie: 'Webbouwer' });
 
+
+  // Wachtwoorden via de adresbalk of naar een ander domein (alleen uit wat de crawl al zag, niets invullen)
+  const pwGet = [], pwMaybeGet = [], pwElders = [];
+  for (const p of scan.pages) for (const f of p.forms || []) {
+    if (!(f.fields || []).some((x) => x.type === 'password')) continue;
+    const pg = p.url.replace(origin, '') || '/'; let act; try { act = new URL(f.action || p.url, p.url); } catch { continue; }
+    if ((f.methodAttr || '').toLowerCase() === 'get') pwGet.push(pg);
+    else if (!f.methodAttr && f.method === 'get' && f.action) pwMaybeGet.push(pg);
+    if (regDomain(act.hostname) !== regDomain(host)) pwElders.push(`${pg} → ${act.hostname}`);
+  }
+  const PW_PARAM = /^(password|passwd|pwd|pass|wachtwoord)$/i; const SESS_PARAM = /^(token|access_token|auth_token|sessionid|session_id|phpsessid|sid)$/i;
+  const urlHits = new Map();
+  for (const p of scan.pages) for (const l of [...(p.links || []), p.finalUrl || p.url]) {
+    let u; try { u = new URL(l); } catch { continue; } if (regDomain(u.hostname) !== regDomain(host)) continue;
+    for (const k of u.searchParams.keys()) if (PW_PARAM.test(k) || SESS_PARAM.test(k)) urlHits.set(`${u.pathname} (parameter ${k})`, PW_PARAM.test(k));
+  }
+  if (pwGet.length || [...urlHits.values()].some(Boolean)) M({ key: 'sec|ww-in-url', ernst: 'hoog', zekerheid: 'vastgesteld', titel: 'Wachtwoorden gaan via de adresbalk',
+    klant: 'Wie op uw site inlogt, verstuurt het wachtwoord via de adresbalk. Daardoor kan het in logbestanden en de browsergeschiedenis terechtkomen.',
+    tech: [pwGet.length ? `Formulier met wachtwoordveld en method="get" op ${pwGet.join(', ')}` : '', [...urlHits].filter(([, pw]) => pw).map(([k]) => k).join(', ')].filter(Boolean).join(' · ') + '. Alleen de parameternaam is bewaard, nooit de waarde. Versturen met POST.', wie: 'Webbouwer' });
+  else if (pwMaybeGet.length || urlHits.size) M({ key: 'sec|ww-in-url', ernst: 'middel', zekerheid: 'aanwijzing', titel: 'Inlog- of sessiegegevens mogelijk in de adresbalk',
+    klant: 'Op uw site komen inloggegevens of een sessiecode mogelijk in de adresbalk terecht. Laat de webbouwer nagaan of dat zo is.',
+    tech: [pwMaybeGet.length ? `Formulier met wachtwoordveld zonder method-attribuut (standaard GET, tenzij een script het verstuurt) op ${pwMaybeGet.join(', ')}` : '', [...urlHits.keys()].join(', ')].filter(Boolean).join(' · ') + '. Niet getest of de server dit aanvaardt.', wie: 'Webbouwer' });
+  if (pwElders.length) M({ key: 'sec|ww-ander-domein', ernst: 'middel', zekerheid: 'vastgesteld', titel: 'Wachtwoorden gaan naar een ander domein',
+    klant: 'Een inlogformulier op uw site stuurt het wachtwoord naar een ander domein. Ga na of u die partij vertrouwt en of dat de bedoeling is.',
+    tech: pwElders.join(', ') + '. Niet beoordeeld of dit mag (bv. een gekende inlogdienst); alleen vastgesteld.', wie: 'Webbouwer' });
+
+  // Gekende lekken in WordPress en plugins (Wordfence Intelligence, lokaal opgeslagen)
+  const index = lekken.loadIndex();
+  if (scan.platform?.gehost) out.nietGecontroleerd.push(`software en plugins: niet van toepassing, ${scan.platform.naam} beheert de software zelf`);
+  for (const [slug, v] of [...pluginVers].slice(0, 30)) {
+    if (!index || NEVER.test(slug)) continue;
+    try { const r = await get(`/wp-content/plugins/${slug}/readme.txt`); const st = r.status === 200 && (r.body.match(/^\s*Stable tag:\s*([\d.]+)\s*$/im) || [])[1];
+      if (st) pluginVers.set(slug, st); } catch { /* geen readme */ }
+  }
+  out.gegevens.plugins = [...pluginVers].map(([s, v]) => (v ? `${s} ${v}` : s));
+  if (!index) {
+    if (pluginVers.size || wpVersion) out.nietGecontroleerd.push('gekende lekken in plugins en WordPress (lekkendatabank niet geladen: npm run lekken-bijwerken)');
+    const shownP = [...pluginVers].filter(([, v]) => v);
+    if (shownP.length) M({ key: 'sec|plugin-versies', ernst: 'te beoordelen', zekerheid: 'aanwijzing', titel: `${shownP.length} plugins met zichtbare versie`,
+      klant: `Er zijn ${shownP.length} uitbreidingen (plugins) met hun versienummer zichtbaar. Laat de webbouwer nagaan of ze allemaal up-to-date zijn: verouderde plugins zijn de meest voorkomende oorzaak van gehackte WordPress-sites.`,
+      tech: shownP.map(([s, v]) => `${s} ${v}`).join(', ') + '. Niet vergeleken met een lekkendatabank.', wie: 'Webbouwer' });
+  } else {
+    out.gegevens.lekkendatabank = { bron: index.bron, opgehaald: index.opgehaald };
+    const checks = [...pluginVers].filter(([, v]) => v).map(([s, v]) => ['plugin', s, v]); if (wpVersion) checks.push(['core', 'wordpress', wpVersion]);
+    for (const [type, slug, v] of checks) {
+      const hits = lekken.matches(index, type, slug, v); if (!hits.length) continue;
+      const order = { hoog: 0, middel: 1, laag: 2 }; const worst = hits.map(lekken.ernst).sort((a, b) => order[a] - order[b])[0];
+      const naam = type === 'core' ? 'WordPress' : (hits[0].naam || slug); const top = hits[0]; const over = hits.some((l) => lekken.ernst(l) === 'hoog' && lekken.overname(l));
+      const fix = [...new Set(hits.flatMap((l) => l.opgelost))].sort(lekken.cmpVersion).pop();
+      M({ key: type === 'core' ? 'sec|cms-lek' : `sec|plugin-lek|${slug}`, ernst: worst, zekerheid: 'aanwijzing', dringend: worst === 'hoog', titel: `${naam} ${v}: ${hits.length} gekend${hits.length > 1 ? 'e' : ''} beveiligingsprobleem${hits.length > 1 ? 'en' : ''}`,
+        klant: worst === 'hoog' ? `Uw site gebruikt ${type === 'core' ? 'een versie van WordPress' : `de plugin ${naam}`} waarin een ernstig beveiligingsprobleem bekend is.${over ? ' Daarmee kan een buitenstaander mogelijk de controle over uw website overnemen.' : ''} Laat dit vandaag nog bijwerken.`
+          : `Uw site gebruikt ${type === 'core' ? 'een versie van WordPress' : `de plugin ${naam}`} waarin een beveiligingsprobleem bekend is. Laat dit bijwerken.`,
+        tech: `${slug} ${v} (versie uit ${type === 'core' ? 'meta generator' : 'readme.txt of ?ver='}; alleen een aanwijzing, niet uitgeprobeerd). ${hits.slice(0, 3).map((l) => `${l.titel}${l.cve ? ` (${l.cve})` : ''}${l.cvss ? `, CVSS ${l.cvss}` : ''}${l.cwe ? `, CWE-${l.cwe}` : ''}`).join(' · ')}${hits.length > 3 ? ` · en ${hits.length - 3} meer` : ''}. ${fix ? `Opgelost in ${fix}.` : 'Nog geen oplossing bekend: overweeg de plugin te verwijderen.'} Bron: ${index.bron}${top.link ? `, ${top.link}` : ''}.`,
+        wie: 'Webbouwer' });
+    }
+  }
+
   // 3. Gevoelige bestanden (alleen lezen)
   for (const s of SENSITIVE) {
     try { const r = await get(s.path, { head: !!s.head });
       if ((s.head ? r.status === 200 : looksReal(r)) && s.test(r.body, r.ct)) M({ key: `sec|bestand|${s.path}`, ernst: s.ernst, titel: `Publiek bereikbaar: ${s.naam}`,
         klant: `Er staat een gevoelig bestand publiek online (${s.naam}). Dat kan wachtwoorden, broncode of interne gegevens bevatten.`, tech: `${origin}${s.path} geeft HTTP 200 met herkenbare inhoud. Onmiddellijk verwijderen of afschermen, en eventuele wachtwoorden wijzigen.`, wie: 'Webbouwer, samen met de hostingpartij' });
+      if (/phpinfo/.test(s.naam) && (s.head ? false : looksReal(r) && s.test(r.body, r.ct)) && !out.gegevens.phpinfo) {
+        // phpinfo is al publiek: lees er twee instellingen uit (geen extra verzoek).
+        const cell = (k) => ((r.body.match(new RegExp(`<td class="e">\\s*${k}\\s*</td><td class="v">([^<]*)</td>`, 'i')) || [])[1] || '').trim();
+        const disabled = cell('disable_functions'); const user = cell('User/Group') || cell("\\$_SERVER\\['USER'\\]");
+        const open = ['exec', 'shell_exec', 'system', 'passthru', 'proc_open', 'popen'].filter((f) => !new RegExp(`\\b${f}\\b`).test(disabled));
+        out.gegevens.phpinfo = { disableFunctions: disabled || 'no value', gebruiker: user || null };
+        if (/^root\b/i.test(user)) M({ key: 'sec|php-root', ernst: 'hoog', zekerheid: 'vastgesteld', titel: 'De webserver draait met de hoogste rechten (root)',
+          klant: 'De software van uw site draait met de hoogste rechten op de server. Een lek in de site wordt daardoor meteen een lek in de hele server.', tech: `phpinfo op ${s.path}: User/Group ${user}. Een eigen gebruiker zonder extra rechten instellen.`, wie: 'Hostingpartij' });
+        if (open.length) M({ key: 'sec|php-functies', ernst: 'laag', zekerheid: 'vastgesteld', titel: 'Functies om servercommando\'s uit te voeren staan aan',
+          klant: 'Op de server staan functies aan waarmee de site opdrachten op de server kan uitvoeren. Bij een lek maakt dat de schade groter.', tech: `phpinfo op ${s.path}: niet uitgeschakeld: ${open.join(', ')} (disable_functions: ${disabled || 'no value'}). Uitschakelen als de site ze niet nodig heeft.`, wie: 'Hostingpartij' });
+      }
     } catch (e) { /* onbereikbaar = niet blootgesteld */ }
   }
 
@@ -166,6 +288,43 @@ async function security(scan) {
       M({ key: 'sec|xmlrpc', ernst: 'laag', titel: 'XML-RPC staat aan', klant: 'Een oude koppelingsfunctie (XML-RPC) staat aan. Die wordt vaak misbruikt om wachtwoorden te raden. Uitzetten als ze niet gebruikt wordt.', tech: '/xmlrpc.php actief. Uitzetten of afschermen.', wie: 'Webbouwer' }); } catch { /* geen */ }
     try { const r = await get('/readme.html'); if (r.status === 200 && /WordPress/i.test(r.body) && /<title>/i.test(r.body)) M({ key: 'sec|wp-readme', ernst: 'laag', titel: 'WordPress-installatiebestand zichtbaar', klant: 'Een standaardbestand van WordPress staat nog online en verraadt details over de installatie.', tech: '/readme.html bereikbaar. Verwijderen.', wie: 'Webbouwer' }); } catch { /* geen */ }
   }
+
+  // Sleutels en wachtwoorden in publieke scripts en HTML-commentaar (alleen lezen wat elke bezoeker krijgt)
+  const pagesForHtml = scan.pages.filter((p) => p.status && p.status < 400 && !NEVER.test(new URL(p.url).pathname)).slice(0, 10);
+  const secretHits = []; const commentHits = [];
+  for (const p of pagesForHtml) {
+    let r; try { r = await get(new URL(p.url).pathname + new URL(p.url).search); } catch { continue; }
+    const pg = p.url.replace(origin, '') || '/';
+    for (const m of r.body.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)) { try { const u = new URL(m[1], p.url); if (u.origin === origin) scriptUrls.add(u.href); } catch { /* geen */ } }
+    for (const c of r.body.matchAll(/<!--([\s\S]*?)-->/g)) { const t = c[1]; const m = t.match(COMMENT_SECRET); if (m) commentHits.push(`${pg}: commentaar met "${m[1]}" (${mask(m[0].split(/[:=]/).slice(1).join('').trim())})`); }
+    for (const s of SECRETS) { const m = r.body.match(s.re); if (m && (!s.ok || s.ok(m[1] || m[0]))) secretHits.push({ vast: s.vast, txt: `${s.naam} in de HTML van ${pg} (${mask(m[1] || m[0])})` }); }
+  }
+  for (const u of [...scriptUrls].slice(0, 25)) {
+    const pth = new URL(u).pathname; if (NEVER.test(pth) || /\/wp-includes\/js\/|jquery(\.min)?\.js|\/node_modules\//i.test(pth)) continue;
+    let r; try { r = await get(pth + new URL(u).search); } catch { continue; } if (r.status !== 200) continue;
+    for (const s of SECRETS) { const m = r.body.match(s.re); if (m && (!s.ok || s.ok(m[1] || m[0]))) secretHits.push({ vast: s.vast, txt: `${s.naam} in ${pth} (${mask(m[1] || m[0])})` }); }
+  }
+  const sure = secretHits.filter((x) => x.vast); const maybe = [...secretHits.filter((x) => !x.vast).map((x) => x.txt), ...commentHits];
+  if (sure.length) M({ key: 'sec|geheim-in-code', ernst: 'hoog', zekerheid: 'vastgesteld', dringend: true, titel: 'Geheime sleutel leesbaar in de code van de site',
+    klant: 'In de code van uw site staat een geheime sleutel die iedereen kan lezen. Daarmee kan een buitenstaander mogelijk diensten op uw naam gebruiken.',
+    tech: sure.map((x) => x.txt).join(' · ') + '. Sleutel intrekken en vervangen, en uit de publieke code halen. De sleutel is niet gebruikt of uitgeprobeerd.', wie: 'Webbouwer' });
+  if (maybe.length) M({ key: 'sec|wachtwoord-in-code', ernst: 'middel', zekerheid: 'aanwijzing', titel: 'Mogelijk een wachtwoord in de code van de site',
+    klant: 'In de code van uw site of in verborgen opmerkingen staat iets dat op een wachtwoord lijkt. Laat de webbouwer nagaan of het echt is.',
+    tech: maybe.slice(0, 5).join(' · ') + '. Afgeschermd tot 4 tekens; nooit gebruikt. Verwijderen en, als het echt is, het wachtwoord wijzigen.', wie: 'Webbouwer' });
+
+  // API van de site: wat toont ze aan een anonieme bezoeker dat de pagina niet toont? (alleen GET, alleen veldnamen bewaren)
+  const apiTargets = [];
+  try { const r = await get('/wp-json/');
+    if (r.status === 200 && /^\s*\{/.test(r.body)) { const j = JSON.parse(r.body); out.gegevens.apiNamespaces = j.namespaces || [];
+      apiTargets.push('/wp-json/wp/v2/comments?per_page=20', '/wp-json/wp/v2/users');
+      if ((j.namespaces || []).some((n) => /^wc\/store/.test(n))) apiTargets.push('/wp-json/wc/store/v1/products?per_page=10'); } } catch { /* geen API-index */ }
+  const apiFound = [];
+  for (const a of apiSeen.slice(0, 30)) { try { const f = sensitiveFields(JSON.parse(a.body)); if (f.velden.length) apiFound.push(`${a.url.replace(origin, '')}: ${f.records} records met ${f.velden.join(', ')}`); } catch { /* geen JSON */ } }
+  for (const t of apiTargets) { try { const r = await get(t); if (r.status !== 200) continue; const f = sensitiveFields(JSON.parse(r.body)); if (f.velden.length) apiFound.push(`${t}: ${f.records} records met ${f.velden.join(', ')}`); } catch { /* geen */ } }
+  out.gegevens.apiGezien = apiSeen.map((a) => a.url.replace(origin, '')).slice(0, 30);
+  if (apiFound.length) M({ key: 'sec|api-velden', ernst: 'middel', zekerheid: 'aanwijzing', titel: 'Koppeling toont mogelijk persoonsgegevens',
+    klant: 'Een koppeling achter de schermen van uw site toont mogelijk gegevens zoals e-mailadressen of telefoonnummers die op de pagina zelf niet staan. Laat de webbouwer nagaan of dat de bedoeling is.',
+    tech: apiFound.slice(0, 5).join(' · ') + '. Alleen veldnamen en aantallen bewaard, geen waarden (OWASP API3:2023). Te bevestigen: openbaar bedoeld is geen bevinding.', wie: 'Webbouwer' });
 
   // 7. E-mailbeveiliging (SPF en DMARC) via DNS
   const spf = await doh(api, bare, 'TXT'); const dmarc = await doh(api, '_dmarc.' + bare, 'TXT'); const mx = await doh(api, bare, 'MX');

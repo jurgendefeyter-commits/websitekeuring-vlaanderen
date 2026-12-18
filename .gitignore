@@ -3,3 +3,4 @@ scantool/runs/
 test-results/
 playwright-report/
 .DS_Store
+scantool/data/

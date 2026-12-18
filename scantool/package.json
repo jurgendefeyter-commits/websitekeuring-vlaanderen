@@ -5,7 +5,8 @@
   "scripts": {
     "keuring": "node src/keuring.js",
     "testsite": "node testsite/server.js",
-    "testsite:hersteld": "FIXED=1 node testsite/server.js"
+    "testsite:hersteld": "FIXED=1 node testsite/server.js",
+    "lekken-bijwerken": "node src/lekken.js"
   },
   "keywords": [],
   "author": "",

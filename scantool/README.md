@@ -29,7 +29,9 @@ Opties:
 - `--max-paginas 100`: maximum aantal pagina's (standaard 100)
 - `--vertraging 300`: wachttijd in milliseconden tussen pagina's, om de site niet te belasten
 - `--extern`: controleer ook links naar andere websites
-- Passieve securitycontroles (altijd): verouderde PHP en JS-bibliotheken, zichtbare versies, cookievlaggen, gevoelige bestanden (.env, .git, backups, logs), mapinhoud, inlogpagina's, WordPress-gebruikerslijst en XML-RPC, SPF en DMARC. Alleen GET/HEAD, nooit inloggen, nooit formulieren, nooit taakpagina's openen. Los uit te voeren: `node src/security.js runs/<domein>/<tijdstip>`
+- Passieve securitycontroles (altijd): verouderde PHP en JS-bibliotheken, zichtbare versies, cookievlaggen (Secure, HttpOnly, SameSite), gevoelige bestanden (.env, .git, .htpasswd, backups, logs), instellingen uit een publieke phpinfo, mapinhoud, inlogpagina's, wachtwoorden via de adresbalk of naar een ander domein, sleutels en wachtwoorden in publieke scripts en HTML-commentaar, persoonsgegevens in API-antwoorden (alleen veldnamen), WordPress-gebruikerslijst en XML-RPC, gekende lekken in WordPress en plugins, SPF en DMARC. Alleen GET/HEAD, nooit inloggen, nooit formulieren, nooit taakpagina's openen, nooit een gevonden sleutel gebruiken. Los uit te voeren: `node src/security.js runs/<domein>/<tijdstip>`
+- Gekende lekken: `WORDFENCE_API_KEY=... npm run lekken-bijwerken` haalt de databank van Wordfence Intelligence op (gratis sleutel) en bewaart een index in `data/lekken-index.json`. Doe dat wekelijks. Zonder index meldt de keuring "niet gecontroleerd". Een gevonden versie is een aanwijzing; een ernstig lek zonder login moet je dezelfde dag aan de eigenaar melden (de keuring toont dan `!! DEZELFDE DAG MELDEN`).
+- Score Veiligheid: vijf onderdelen (software en plugins, gegevenslekken, e-mail en domein, inloggen en wachtwoorden, browserbescherming). De score is die van het zwakste onderdeel; een aanwijzing telt voor de helft. Een hoge bevinding begrenst het totaal op 60.
 - `--per-sectie 25`: steekproef, hoogstens zoveel pagina's per sectie (bv. /product/), handig voor grote webshops
 
 Het resultaat staat in `runs/<domein>/<tijdstip>/`:
