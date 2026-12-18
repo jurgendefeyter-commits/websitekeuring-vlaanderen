@@ -2,6 +2,7 @@
 // Volgt alleen interne links, respecteert robots.txt, verstuurt nooit formulieren.
 const { chromium, request: pwRequest } = require('playwright');
 const tls = require('tls');
+const apiLog = require('./api');
 
 const UA = 'Websitekeuring-demo/0.1 (+toestemming eigenaar)';
 // Webshop-veiligheid: links die iets in een mandje leggen, afrekenen, inloggen of uitloggen worden niet gevolgd.
@@ -99,16 +100,27 @@ async function scan(startUrl, opts = {}) {
   while (queue.length && pages.length < maxPages) {
     const url = queue.shift();
     const page = await context.newPage();
-    const rec = { url, consoleErrors: [], pageErrors: [], failedResources: [], mixedContent: [] };
+    const rec = { url, consoleErrors: [], pageErrors: [], failedResources: [], mixedContent: [], api: [], externeApi: [] };
+    const apiReads = []; // API-antwoorden die de browser zelf opvraagt: alleen veldnamen bewaren, geen waarden
     page.on('console', (m) => { if (m.type() === 'error') rec.consoleErrors.push(m.text().slice(0, 300)); });
     page.on('pageerror', (e) => rec.pageErrors.push(String(e.message).slice(0, 300)));
     page.on('response', (r) => {
       const req = r.request();
       if (req.isNavigationRequest() && req.frame() === page.mainFrame()) return;
       if (r.status() >= 400) rec.failedResources.push({ url: r.url(), status: r.status(), type: req.resourceType() });
+      const ct = r.headers()['content-type'] || '';
+      let same = false; try { same = bare(new URL(r.url()).hostname) === bare(start.hostname); } catch { /* geen */ } // www. en zonder www. zijn dezelfde site
+      if (same && rec.api.length < 20 && (['xhr', 'fetch'].includes(req.resourceType()) || /json/.test(ct)) && !/javascript|html|css/.test(ct)) {
+        apiReads.push(r.body().then((b) => { if (b.length < 2e6) rec.api.push(apiLog.summarize({ url: r.url(), method: req.method(), status: r.status(), headers: r.headers(), body: b.toString('utf8'), page: url, origin })); }).catch(() => {}));
+      }
     });
     page.on('requestfailed', (req) => { if (!/ERR_ABORTED/.test(req.failure()?.errorText || '')) rec.failedResources.push({ url: req.url(), status: 0, type: req.resourceType(), error: req.failure()?.errorText }); });
-    page.on('request', (req) => { if (start.protocol === 'https:' && req.url().startsWith('http://')) rec.mixedContent.push(req.url()); });
+    page.on('request', (req) => {
+      if (start.protocol === 'https:' && req.url().startsWith('http://')) rec.mixedContent.push(req.url());
+      // Externe diensten die de browser aanroept (kaart, nieuwsbrief, reservatie): alleen dienst en sleutelnamen
+      // Scripts alleen als ze een sleutel meekrijgen (bv. een kaart); gewone bibliotheken en lettertypes zijn geen koppeling.
+      if (['xhr', 'fetch', 'script'].includes(req.resourceType()) && rec.externeApi.length < 20) { try { const e = apiLog.externCall(req.url(), start.hostname); if (e && (req.resourceType() !== 'script' || e.sleutels.length)) rec.externeApi.push(e); } catch { /* geen */ } }
+    });
 
     const t0 = Date.now();
     try {
@@ -164,6 +176,7 @@ async function scan(startUrl, opts = {}) {
     } catch (e) {
       rec.loadMs = Date.now() - t0; rec.status = 0; rec.error = e.message.split('\n')[0];
     }
+    await Promise.all(apiReads);
     pages.push(rec);
     if (opts.onPage) opts.onPage(rec, pages.length, queue.length);
     await page.close();

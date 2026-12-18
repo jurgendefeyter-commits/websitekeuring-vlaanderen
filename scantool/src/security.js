@@ -3,10 +3,14 @@
 // en nooit pagina's openen die een taak kunnen starten (cron, sync, import, install, update).
 const { chromium, request: pwRequest } = require('playwright');
 const lekken = require('./lekken');
+const { apiChecks } = require('./api');
 
 const UA = 'Websitekeuring-demo/0.1 (+toestemming eigenaar)';
 const NEVER = /(cron|sync|import|install|upgrade|update|setup|delete|remove|reset|logout|action=)/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Robotcontrole van de host of firewall (bv. "Wacht terwijl de aanvraag wordt gecontroleerd"): zo'n pagina geeft vaak HTTP 200
+// en herhaalt het gevraagde adres. Wat erachter zit, is dan niet gecontroleerd.
+const CHALLENGE = /wsidchk|Wacht terwijl de aanvraag wordt gecontroleerd|Checking your browser before|cf-browser-verification|challenge-platform|<title>Just a moment\.\.\.<\/title>|sgcaptcha|Please wait while we verify|Attention Required! \| Cloudflare/i;
 
 // Einde van de beveiligingsupdates voor PHP (bron: php.net/supported-versions).
 const PHP_EOL = { '5': '2018-12-31', '7.0': '2019-01-10', '7.1': '2019-12-01', '7.2': '2020-11-30', '7.3': '2021-12-06', '7.4': '2022-11-28',
@@ -60,24 +64,6 @@ const SECRETS = [
     ok: (v) => /[\d!@#$%^&*?]/.test(v) && !/^[A-Za-z ]+$/.test(v) && !/[{}<>]|\$\{|%s|\*\*\*/.test(v) },
 ];
 const COMMENT_SECRET = /\b(password|wachtwoord|passwd|pwd|api[_-]?key|secret|token)\b\s*[:=]\s*\S{4,}/i;
-// API-velden die een anonieme bezoeker normaal niet hoort te zien.
-const GEVOELIG_VELD = /^(e-?mail|email_?address|user_?email|author_?email|billing_?(email|phone|address_?\d?)|phone|telefoon|gsm|mobile|password|user_?pass|pass(word)?_?hash|hash|token|secret|ip|ip_?address|author_?ip|address|adres|birth_?date|geboortedatum)$/i;
-function sensitiveFields(json) {
-  const found = new Set(); let records = 0;
-  const walk = (o, depth) => {
-    if (depth > 6 || !o || typeof o !== 'object') return;
-    if (Array.isArray(o)) { o.slice(0, 200).forEach((x) => walk(x, depth + 1)); return; }
-    let hit = false;
-    for (const [k, v] of Object.entries(o)) {
-      if (GEVOELIG_VELD.test(k) && typeof v === 'string' && v.trim() && (!/mail/i.test(k) || /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v))) { found.add(k); hit = true; }
-      else if (v && typeof v === 'object') walk(v, depth + 1);
-    }
-    if (hit) records++;
-  };
-  walk(json, 0);
-  return { velden: [...found], records };
-}
-
 async function doh(api, name, type) {
   try { const r = await api.get(`https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${type}`, { timeout: 10000 });
     if (!r.ok()) return { error: `HTTP ${r.status()}` }; const j = await r.json();
@@ -95,8 +81,10 @@ async function security(scan) {
     if (NEVER.test(p)) throw new Error('weigering: pad kan een actie starten');
     const r = await api.fetch(origin + p, { method: opts.head ? 'HEAD' : 'GET', timeout: 15000, maxRedirects: opts.follow === false ? 0 : 5 });
     const ct = r.headers()['content-type'] || ''; const body = opts.head ? '' : (await r.body()).subarray(0, 200000).toString('latin1');
-    await sleep(250); return { status: r.status(), ct, body, url: r.url(), headers: r.headers(), headersArray: r.headersArray() };
+    const challenge = !opts.head && CHALLENGE.test(body); if (challenge) challenged.add(p);
+    await sleep(250); return { status: challenge ? 0 : r.status(), challenge, ct, body: challenge ? '' : body, url: r.url(), headers: r.headers(), headersArray: r.headersArray() };
   };
+  const challenged = new Set();
 
   // Basislijn: wat geeft de server voor een pagina die zeker niet bestaat? (sommige sites antwoorden altijd 200)
   let soft404 = null;
@@ -127,13 +115,12 @@ async function security(scan) {
   const browser = await chromium.launch(); const ctx = await browser.newContext({ userAgent: UA, ignoreHTTPSErrors: true });
   await ctx.route('**/*', (r) => (['GET', 'HEAD'].includes(r.request().method()) ? r.continue() : r.abort()));
   const page = await ctx.newPage();
-  // API-oproepen en scripts die de browser zelf doet bij een gewoon bezoek (alleen van de eigen site).
-  const apiSeen = []; const scriptUrls = new Set(); const pluginVers = new Map(); let wpVersion = null;
+  // Scripts die de browser zelf laadt bij een gewoon bezoek (alleen van de eigen site). API-oproepen logt de crawl.
+  const scriptUrls = new Set(); const pluginVers = new Map(); let wpVersion = null;
   page.on('response', async (r) => {
     try {
       const u = r.url(); if (new URL(u).origin !== origin) return; const ct = r.headers()['content-type'] || '';
       if (/javascript/.test(ct) || /\.js(\?|$)/.test(u)) scriptUrls.add(u);
-      else if (/json/.test(ct) && r.request().resourceType() !== 'document') { const b = await r.body(); if (b.length < 2e6) apiSeen.push({ url: u, body: b.toString('utf8') }); }
     } catch { /* antwoord niet meer beschikbaar */ }
   });
   try {
@@ -312,19 +299,8 @@ async function security(scan) {
     klant: 'In de code van uw site of in verborgen opmerkingen staat iets dat op een wachtwoord lijkt. Laat de webbouwer nagaan of het echt is.',
     tech: maybe.slice(0, 5).join(' · ') + '. Afgeschermd tot 4 tekens; nooit gebruikt. Verwijderen en, als het echt is, het wachtwoord wijzigen.', wie: 'Webbouwer' });
 
-  // API van de site: wat toont ze aan een anonieme bezoeker dat de pagina niet toont? (alleen GET, alleen veldnamen bewaren)
-  const apiTargets = [];
-  try { const r = await get('/wp-json/');
-    if (r.status === 200 && /^\s*\{/.test(r.body)) { const j = JSON.parse(r.body); out.gegevens.apiNamespaces = j.namespaces || [];
-      apiTargets.push('/wp-json/wp/v2/comments?per_page=20', '/wp-json/wp/v2/users');
-      if ((j.namespaces || []).some((n) => /^wc\/store/.test(n))) apiTargets.push('/wp-json/wc/store/v1/products?per_page=10'); } } catch { /* geen API-index */ }
-  const apiFound = [];
-  for (const a of apiSeen.slice(0, 30)) { try { const f = sensitiveFields(JSON.parse(a.body)); if (f.velden.length) apiFound.push(`${a.url.replace(origin, '')}: ${f.records} records met ${f.velden.join(', ')}`); } catch { /* geen JSON */ } }
-  for (const t of apiTargets) { try { const r = await get(t); if (r.status !== 200) continue; const f = sensitiveFields(JSON.parse(r.body)); if (f.velden.length) apiFound.push(`${t}: ${f.records} records met ${f.velden.join(', ')}`); } catch { /* geen */ } }
-  out.gegevens.apiGezien = apiSeen.map((a) => a.url.replace(origin, '')).slice(0, 30);
-  if (apiFound.length) M({ key: 'sec|api-velden', ernst: 'middel', zekerheid: 'aanwijzing', titel: 'Koppeling toont mogelijk persoonsgegevens',
-    klant: 'Een koppeling achter de schermen van uw site toont mogelijk gegevens zoals e-mailadressen of telefoonnummers die op de pagina zelf niet staan. Laat de webbouwer nagaan of dat de bedoeling is.',
-    tech: apiFound.slice(0, 5).join(' · ') + '. Alleen veldnamen en aantallen bewaard, geen waarden (OWASP API3:2023). Te bevestigen: openbaar bedoeld is geen bevinding.', wie: 'Webbouwer' });
+  // API's van de site (voorstel 3): inventaris, persoonsvelden, documentatie, foutmeldingen, CORS, externe diensten
+  try { await apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders: h }); } catch (e) { out.nietGecontroleerd.push('API-controles (' + e.message.split('\n')[0] + ')'); }
 
   // 7. E-mailbeveiliging (SPF en DMARC) via DNS
   const spf = await doh(api, bare, 'TXT'); const dmarc = await doh(api, '_dmarc.' + bare, 'TXT'); const mx = await doh(api, bare, 'MX');
@@ -337,6 +313,8 @@ async function security(scan) {
     if (!dmRec) M({ key: 'sec|dmarc', ernst: hasMail ? 'middel' : 'laag', titel: 'Geen DMARC voor e-mail', klant: `Ontvangers kunnen niet controleren of e-mail van @${bare} echt van u komt. Phishing in uw naam wordt zo makkelijker.`, tech: `Geen v=DMARC1-record op _dmarc.${bare}.`, wie: 'Wie uw domein en e-mail beheert (hosting- of e-mailpartij)' });
     else if (/p=none/i.test(dmRec)) M({ key: 'sec|dmarc', ernst: 'laag', titel: 'DMARC staat alleen op observeren', klant: 'Er is een DMARC-instelling, maar valse e-mails in uw naam worden nog niet tegengehouden.', tech: dmRec + '. Naar p=quarantine of p=reject gaan.', wie: 'Wie uw domein en e-mail beheert (hosting- of e-mailpartij)' });
   }
+
+  if (challenged.size) out.nietGecontroleerd.push(`${challenged.size} adressen: de server toonde een robotcontrole in plaats van de pagina (${[...challenged].slice(0, 4).join(', ')}${challenged.size > 4 ? ' …' : ''}). Wat daar staat, is niet beoordeeld.`);
 
   // 8. Certificaat
   if (scan.cert?.viaProxy) out.nietGecontroleerd.push('vervaldatum van het certificaat (meting via proxy)');

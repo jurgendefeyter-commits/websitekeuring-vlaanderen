@@ -87,6 +87,8 @@ ${cases.map((c) => `<tr><td class="mono">${c.id}</td><td>${badge(c.prioriteit)}<
 <details><summary>Alle gescande pagina's (${scan.pages.length})</summary><table><tr><th>Pagina</th><th>Status</th><th>Laadtijd</th><th>Titel</th></tr>
 ${scan.pages.map((p) => `<tr><td class="mono">${esc(p.url.replace(o, '') || '/')}</td><td>${p.status || 'fout'}</td><td>${p.loadMs} ms</td><td>${esc(p.title)}</td></tr>`).join('')}</table></details>
 
+${apiSection(scan)}
+
 ${unchecked.length || scan.cert?.viaProxy ? `<h2>Niet gecontroleerd</h2><p class="note">${unchecked.length ? `Deze externe diensten waren niet bereikbaar vanaf de meetlocatie en werden daarom niet beoordeeld: ${esc(unchecked.join(', '))}. ` : ''}${scan.cert?.viaProxy ? 'Het certificaat kon vanaf de meetlocatie niet betrouwbaar gelezen worden (verbinding via een proxy). ' : ''}Laadtijden zijn gemeten vanuit een datacenter en kunnen afwijken van wat bezoekers ervaren.</p>` : ''}
 
 <h2>Wat deze keuring wel en niet aantoont</h2>
@@ -102,6 +104,22 @@ ${scan.robotsDisallow.length ? ` Volgens robots.txt werden deze paden overgeslag
 <li>Zou u deze websitekeuring aanbevelen aan een andere ondernemer?</li>
 <li>Welk bedrag zou u bereid zijn te betalen voor een dergelijke websitekeuring? € 0 · € 49 · € 99 · € 149 · € 249 of meer</li></ol>
 </main></body></html>`;
+}
+
+
+// Bijlage: alle API-adressen die de keuring zag, met bron en "openbaar bedoeld?" (voorstel 3).
+function apiSection(scan) {
+  const g = scan.security?.gegevens || {}; const inv = g.apiInventaris || []; const ext = g.externeDiensten || []; const prot = g.apiBescherming || [];
+  if (!scan.security?.gegevens) return '';
+  if (!inv.length && !ext.length && !prot.length) return `<h2>API-inventaris (bijlage)</h2>
+<p class="note">Gecontroleerd: de API-oproepen die de browser op ${scan.pages.length} pagina's zelf deed, de WordPress-API-index en ${10} vaste plaatsen voor API-documentatie. Er werden geen koppelingen van de site zelf en geen externe diensten met een sleutel gevonden.${scan.platform?.gehost ? ` Dat is normaal voor een site op ${esc(scan.platform.naam)}: het platform beheert die koppelingen zelf.` : ''}</p>`;
+  return `<h2>API-inventaris (bijlage)</h2>
+<p class="meta">Koppelingen (API's) die de site zelf gebruikt of over zichzelf publiceert. Alleen gelezen wat een gewone bezoeker krijgt: niets geraden, geen andere nummers geprobeerd, alleen veldnamen bewaard en geen waarden. "Openbaar bedoeld" vult de eigenaar in; openbaar bedoeld is geen bevinding.</p>
+${inv.length ? `<table><tr><th style="width:24%">Adres</th><th>Bron</th><th>Status</th><th style="width:20%">Velden</th><th>Opmerking</th><th>Openbaar bedoeld?</th></tr>
+${inv.map((r) => `<tr><td class="mono">${esc(r.adres)}</td><td>${esc(r.bron)}</td><td>${esc(r.status ?? '–')}</td><td>${esc((r.velden || []).join(', ') || '–')}</td><td>${esc((r.opmerkingen || []).join('; ') || '–')}</td><td>${esc(r.openbaarBedoeld)}</td></tr>`).join('')}</table>` : ''}
+${g.apiPluginKoppelingen?.length ? `<p class="meta">Koppelingen van plugins in /wp-json/: ${esc(g.apiPluginKoppelingen.join(', '))}.</p>` : ''}
+${ext.length ? `<p class="meta">Externe diensten die de browser aanroept: ${esc(ext.map((x) => x.dienst + (x.sleutels.length ? ` (sleutel ${x.sleutels.join(', ')})` : '')).join(', '))}. Deze diensten zelf vallen buiten de keuring.</p>` : ''}
+${prot.length ? `<p class="meta">Beschermingslagen herkend: ${esc(prot.join(', '))}.</p>` : ''}`;
 }
 
 module.exports = { renderReport };
