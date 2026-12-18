@@ -25,10 +25,10 @@ const SUB = [
   { id: 'browser', naam: 'Browserbescherming' },
 ];
 function subOf(k) {
-  if (/^sec\|(php-eol|versie-headers|jquery-oud|bootstrap-oud|cms-versie|cms-lek|plugin-versies|plugin-lek|wp-readme|php-root|php-functies)/.test(k)) return 'software';
+  if (/^sec\|(php-eol|versie-headers|api-versie-headers|jquery-oud|bootstrap-oud|cms-versie|cms-lek|plugin-versies|plugin-lek|wp-readme|php-root|php-functies)/.test(k)) return 'software';
   if (/^sec\|(spf|dmarc|www-dubbel|security-txt)/.test(k) || k.startsWith('cert|') || k === 'https-redirect') return 'email';
   if (/^sec\|(login-publiek|xmlrpc|ww-in-url|ww-ander-domein)/.test(k)) return 'inloggen';
-  if (k.startsWith('header|') || k.startsWith('mixed|') || /^sec\|(cookies|formulier-http)/.test(k)) return 'browser';
+  if (k.startsWith('header|') || k.startsWith('mixed|') || /^sec\|(cookies|formulier-http|api-cors)/.test(k)) return 'browser';
   return 'lekken'; // gevoelige bestanden, mapinhoud, gebruikersnamen, taak- en beheerpagina's, sleutels in code, API
 }
 function licht(sub, score, n, platform) {
@@ -55,7 +55,10 @@ function rule(f, platform) {
       'ww-in-url': 'Inlogformulieren laten versturen met POST, nooit via de adresbalk.', 'ww-ander-domein': 'Nagaan of dat domein vertrouwd is; anders het formulier naar de eigen site laten versturen.',
       'geheim-in-code': 'De sleutel intrekken, een nieuwe aanmaken en die niet meer in publieke bestanden zetten.', 'wachtwoord-in-code': 'Nagaan of het een echt wachtwoord is; zo ja, wijzigen en uit de code halen.',
       'api-velden': 'Nagaan of deze gegevens openbaar bedoeld zijn; zo niet, afschermen voor bezoekers.', 'php-root': 'De webserver onder een eigen gebruiker zonder extra rechten laten draaien.',
-      'php-functies': 'Functies die servercommando\'s uitvoeren uitschakelen als de site ze niet nodig heeft.' };
+      'php-functies': 'Functies die servercommando\'s uitvoeren uitschakelen als de site ze niet nodig heeft.',
+      'api-actie': 'Nagaan of elke actieroute van de koppeling alleen werkt voor wie dat mag.', 'api-docs': 'De API-beschrijving afschermen als ze niet voor het publiek bedoeld is, en een testconsole van de live site halen.',
+      'api-fout': 'Technische fouten op de server loggen en de bezoeker een algemene melding tonen.', 'api-cors': 'De koppeling alleen openzetten voor de eigen domeinen.',
+      'api-versie-headers': 'Versie-informatie in de antwoorden van de koppeling verbergen.', 'api-sleutel-extern': 'De sleutel in het beheerpaneel van de dienst beperken tot het eigen domein.' };
     const sub = k.split('|')[1];
     return { cat: 'veiligheid', groep: k.startsWith('sec|bestand') ? 'sec|bestand' : k, probleem: f.titel || f.klant, advies: ADV[sub] || 'Laten nakijken.', wie: f.wie || 'Webbouwer' };
   }

@@ -7,7 +7,7 @@ const nav = `<nav><a href="/">Home</a> <a href="/over-ons">Over ons</a> <a href=
 <a href="/contact">Contact</a> ${FIXED ? '' : '<a href="/nieuws">Nieuws</a>'}</nav>
 <form action="/zoeken" method="get" role="search"><input type="search" name="q" placeholder="Zoeken"><button>Zoek</button></form>`;
 const page = (title, body) => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>${title}</title></head>
-<body>${FIXED ? '' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script><script src=\"/js/app.js\"></script><script src=\"/wp-content/plugins/demo-formulier/demo.js?ver=1.2.0\"></script>"}${nav}<main><h1>${title}</h1>${body}</main><footer>info@testsite.local · 09 123 45 67</footer></body></html>`;
+<body>${FIXED ? '<script src="/js/agenda.js"></script>' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script><script src=\"/js/app.js\"></script><script src=\"/wp-content/plugins/demo-formulier/demo.js?ver=1.2.0\"></script>"}${nav}<main><h1>${title}</h1>${body}</main><footer>info@testsite.local · 09 123 45 67</footer></body></html>`;
 
 const events = ['Kerstconcert', 'Nieuwjaarsreceptie', 'Lenteconcert'];
 const routes = {
@@ -37,11 +37,11 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 
 http.createServer((req, res) => {
   const u = new URL(req.url, `http://localhost:${PORT}`);
-  const send = (code, body, type = 'text/html; charset=utf-8') => {
+  const send = (code, body, type = 'text/html; charset=utf-8', extra = {}) => {
     const h = { 'Content-Type': type };
     if (!FIXED) Object.assign(h, { 'X-Powered-By': 'PHP/7.4.33', 'Set-Cookie': 'PHPSESSID=abc123; Path=/' });
     if (FIXED) Object.assign(h, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN' });
-    res.writeHead(code, h); res.end(body);
+    Object.assign(h, extra); res.writeHead(code, h); res.end(body);
   };
   if (u.pathname === '/robots.txt') return send(200, 'User-agent: *\nDisallow: /beheer\n', 'text/plain');
   if (u.pathname === '/sitemap.xml') return send(200, `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -49,13 +49,25 @@ http.createServer((req, res) => {
   if (!FIXED && u.pathname === '/.env') return send(200, 'APP_ENV=production\nDB_PASSWORD=geheim\n', 'text/plain');
   if (!FIXED && u.pathname === '/files/') return send(200, '<html><head><title>Index of /files</title></head><body><h1>Index of /files</h1><a href="offerte.pdf">offerte.pdf</a></body></html>');
   if (u.pathname === '/img/logo.png') return send(200, png, 'image/png');
+  // Herstelde versie: een openbaar bedoelde koppeling zonder persoonsgegevens, met een rem op het aantal verzoeken.
+  if (FIXED && u.pathname === '/js/agenda.js') return send(200, "fetch('/api/agenda.json').then((r) => r.json()).then((d) => { window.agenda = d; });", 'application/javascript');
+  if (FIXED && u.pathname === '/api/agenda.json') return send(200, JSON.stringify({ items: events.map((e, i) => ({ id: i + 1, titel: e })) }), 'application/json', { 'RateLimit-Limit': '60' });
   if (!FIXED) {
     // Bewuste securityfouten voor de passieve controles. De nepsleutel wordt pas hier samengesteld,
     // zodat er geen sleutelvormige tekst in de repo staat.
     const nepSleutel = ['sk', 'live', 'TEST0000000000000000000000'].join('_');
+    const nepKaartSleutel = 'AI' + 'za' + 'TEST'.padEnd(35, '0');
     if (u.pathname === '/js/app.js') return send(200, `var dbPassword = "Geheim123!"; var stripe = "${nepSleutel}";
-fetch('/api/reviews.json').then((r) => r.json()).then((d) => { window.reviews = d; });`, 'application/javascript');
-    if (u.pathname === '/api/reviews.json') return send(200, JSON.stringify([{ naam: 'Jan', email: 'jan@voorbeeld.be', tekst: 'Top' }, { naam: 'An', email: 'an@voorbeeld.be', tekst: 'Goed' }]), 'application/json');
+fetch('/api/reviews.json').then((r) => r.json()).then((d) => { window.reviews = d; });
+fetch('/api/agenda/3').then((r) => r.json()).catch(() => {});
+var kaart = document.createElement('script'); kaart.src = 'https://maps.googleapis.com/maps/api/js?key=${nepKaartSleutel}'; document.head.appendChild(kaart);`, 'application/javascript');
+    // Koppeling met persoonsvelden, open voor elke website, met eigen softwareversie en een link naar een volgend record.
+    if (u.pathname === '/api/reviews.json') return send(200, JSON.stringify([{ naam: 'Jan', email: 'jan@voorbeeld.be', tekst: 'Top', _links: { self: { href: '/api/reviews/11' } } }, { naam: 'An', email: 'an@voorbeeld.be', tekst: 'Goed', _links: { self: { href: '/api/reviews/12' } } }]), 'application/json',
+      { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Credentials': 'true', 'X-Powered-By': 'Express/4.17.1' });
+    // Koppeling die een databankfout met serverpad teruggeeft.
+    if (u.pathname === '/api/agenda/3') return send(500, JSON.stringify({ error: "SQLSTATE[42S02]: Base table or view not found in /var/www/html/api/agenda.php on line 12" }), 'application/json');
+    if (u.pathname === '/openapi.json') return send(200, JSON.stringify({ openapi: '3.0.1', info: { title: 'Testvereniging API', version: '1.0' }, paths: { '/api/reviews.json': {} } }), 'application/json');
+    if (u.pathname === '/wp-json/') return send(200, JSON.stringify({ name: 'Testvereniging', namespaces: ['wp/v2', 'itreflex/v1'], routes: { '/wp/v2/posts': { methods: ['GET'] }, '/itreflex/v1': { methods: ['GET'] }, '/itreflex/v1/sync-products': { methods: ['GET', 'POST'] } } }), 'application/json');
     if (u.pathname === '/wp-content/plugins/demo-formulier/demo.js') return send(200, '/* demo */', 'application/javascript');
     if (u.pathname === '/wp-content/plugins/demo-formulier/readme.txt') return send(200, '=== Demo formulier ===\nStable tag: 1.2.0\n', 'text/plain');
     if (u.pathname === '/.htpasswd') return send(200, 'beheer:$apr1$xyz12345$abcdefghijklmnopqrstuv\n', 'text/plain');
