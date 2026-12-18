@@ -109,7 +109,7 @@ async function scan(startUrl, opts = {}) {
       if (req.isNavigationRequest() && req.frame() === page.mainFrame()) return;
       if (r.status() >= 400) rec.failedResources.push({ url: r.url(), status: r.status(), type: req.resourceType() });
       const ct = r.headers()['content-type'] || '';
-      let same = false; try { same = new URL(r.url()).origin === origin; } catch { /* geen */ }
+      let same = false; try { same = bare(new URL(r.url()).hostname) === bare(start.hostname); } catch { /* geen */ } // www. en zonder www. zijn dezelfde site
       if (same && rec.api.length < 20 && (['xhr', 'fetch'].includes(req.resourceType()) || /json/.test(ct)) && !/javascript|html|css/.test(ct)) {
         apiReads.push(r.body().then((b) => { if (b.length < 2e6) rec.api.push(apiLog.summarize({ url: r.url(), method: req.method(), status: r.status(), headers: r.headers(), body: b.toString('utf8'), page: url, origin })); }).catch(() => {}));
       }
@@ -118,7 +118,8 @@ async function scan(startUrl, opts = {}) {
     page.on('request', (req) => {
       if (start.protocol === 'https:' && req.url().startsWith('http://')) rec.mixedContent.push(req.url());
       // Externe diensten die de browser aanroept (kaart, nieuwsbrief, reservatie): alleen dienst en sleutelnamen
-      if (['xhr', 'fetch', 'script'].includes(req.resourceType()) && rec.externeApi.length < 20) { try { const e = apiLog.externCall(req.url(), origin); if (e) rec.externeApi.push(e); } catch { /* geen */ } }
+      // Scripts alleen als ze een sleutel meekrijgen (bv. een kaart); gewone bibliotheken en lettertypes zijn geen koppeling.
+      if (['xhr', 'fetch', 'script'].includes(req.resourceType()) && rec.externeApi.length < 20) { try { const e = apiLog.externCall(req.url(), start.hostname); if (e && (req.resourceType() !== 'script' || e.sleutels.length)) rec.externeApi.push(e); } catch { /* geen */ } }
     });
 
     const t0 = Date.now();

@@ -78,8 +78,8 @@ function summarize({ url, method, status, headers, body, page, origin }) {
 }
 
 // Een externe API-oproep van de browser: alleen dienst, pad en de namen van sleutelparameters.
-function externCall(url, origin) {
-  const u = new URL(url); if (u.origin === origin) return null;
+function externCall(url, siteHost) {
+  const bare = (h) => h.replace(/^www\./, ''); const u = new URL(url); if (bare(u.hostname) === bare(siteHost)) return null;
   const sleutels = [...u.searchParams].filter(([k]) => SLEUTEL_PARAM.test(k)).map(([k, v]) => `${k}=${mask(v)}`);
   const bekend = EXTERNE_SLEUTEL.filter((x) => x.re.test(u.search)).map((x) => x.naam);
   return { dienst: u.hostname, pad: u.pathname.slice(0, 80), sleutels, bekend };

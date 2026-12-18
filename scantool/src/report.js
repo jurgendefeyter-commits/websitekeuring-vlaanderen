@@ -110,7 +110,9 @@ ${scan.robotsDisallow.length ? ` Volgens robots.txt werden deze paden overgeslag
 // Bijlage: alle API-adressen die de keuring zag, met bron en "openbaar bedoeld?" (voorstel 3).
 function apiSection(scan) {
   const g = scan.security?.gegevens || {}; const inv = g.apiInventaris || []; const ext = g.externeDiensten || []; const prot = g.apiBescherming || [];
-  if (!inv.length && !ext.length && !prot.length) return '';
+  if (!scan.security?.gegevens) return '';
+  if (!inv.length && !ext.length && !prot.length) return `<h2>API-inventaris (bijlage)</h2>
+<p class="note">Gecontroleerd: de API-oproepen die de browser op ${scan.pages.length} pagina's zelf deed, de WordPress-API-index en ${10} vaste plaatsen voor API-documentatie. Er werden geen koppelingen van de site zelf en geen externe diensten met een sleutel gevonden.${scan.platform?.gehost ? ` Dat is normaal voor een site op ${esc(scan.platform.naam)}: het platform beheert die koppelingen zelf.` : ''}</p>`;
   return `<h2>API-inventaris (bijlage)</h2>
 <p class="meta">Koppelingen (API's) die de site zelf gebruikt of over zichzelf publiceert. Alleen gelezen wat een gewone bezoeker krijgt: niets geraden, geen andere nummers geprobeerd, alleen veldnamen bewaard en geen waarden. "Openbaar bedoeld" vult de eigenaar in; openbaar bedoeld is geen bevinding.</p>
 ${inv.length ? `<table><tr><th style="width:24%">Adres</th><th>Bron</th><th>Status</th><th style="width:20%">Velden</th><th>Opmerking</th><th>Openbaar bedoeld?</th></tr>
