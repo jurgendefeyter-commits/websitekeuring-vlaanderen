@@ -6,6 +6,7 @@ Onafhankelijke websitekeuring (QA-dienst) voor kmo's.
 
 - `site/` – de huidige site: aanvraagpagina voor een gratis websitekeuring (`index.html`) en de privacyverklaring (`privacy.html`).
 - `archive/aanbod-v1/` – de vorige aanbodpagina (gratis screening, herkeuring, kwartaalcontrole, QA op maat), ook bewaard als branch `archief-aanbod-v1` (de volledige repo zoals ze toen online stond).
+- `site/voorbeeld/` – downloadbaar voorbeeldrapport en voorbeeldsamenvatting van een fictieve installateur. Hoe ze gemaakt zijn: `voorbeeld/README.md`.
 - `scantool/` – de keuringstool (Node.js + Playwright) die een site doorloopt en een Nederlandstalig rapport en een samenvatting van één pagina maakt. Zie `scantool/README.md`.
 
 ## Nog te doen
