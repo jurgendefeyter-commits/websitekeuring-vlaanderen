@@ -8,6 +8,9 @@ const { apiChecks } = require('./api');
 const UA = 'Websitekeuring-demo/0.1 (+toestemming eigenaar)';
 const NEVER = /(cron|sync|import|install|upgrade|update|setup|delete|remove|reset|logout|action=)/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Robotcontrole van de host of firewall (bv. "Wacht terwijl de aanvraag wordt gecontroleerd"): zo'n pagina geeft vaak HTTP 200
+// en herhaalt het gevraagde adres. Wat erachter zit, is dan niet gecontroleerd.
+const CHALLENGE = /wsidchk|Wacht terwijl de aanvraag wordt gecontroleerd|Checking your browser before|cf-browser-verification|challenge-platform|<title>Just a moment\.\.\.<\/title>|sgcaptcha|Please wait while we verify|Attention Required! \| Cloudflare/i;
 
 // Einde van de beveiligingsupdates voor PHP (bron: php.net/supported-versions).
 const PHP_EOL = { '5': '2018-12-31', '7.0': '2019-01-10', '7.1': '2019-12-01', '7.2': '2020-11-30', '7.3': '2021-12-06', '7.4': '2022-11-28',
@@ -78,8 +81,10 @@ async function security(scan) {
     if (NEVER.test(p)) throw new Error('weigering: pad kan een actie starten');
     const r = await api.fetch(origin + p, { method: opts.head ? 'HEAD' : 'GET', timeout: 15000, maxRedirects: opts.follow === false ? 0 : 5 });
     const ct = r.headers()['content-type'] || ''; const body = opts.head ? '' : (await r.body()).subarray(0, 200000).toString('latin1');
-    await sleep(250); return { status: r.status(), ct, body, url: r.url(), headers: r.headers(), headersArray: r.headersArray() };
+    const challenge = !opts.head && CHALLENGE.test(body); if (challenge) challenged.add(p);
+    await sleep(250); return { status: challenge ? 0 : r.status(), challenge, ct, body: challenge ? '' : body, url: r.url(), headers: r.headers(), headersArray: r.headersArray() };
   };
+  const challenged = new Set();
 
   // Basislijn: wat geeft de server voor een pagina die zeker niet bestaat? (sommige sites antwoorden altijd 200)
   let soft404 = null;
@@ -308,6 +313,8 @@ async function security(scan) {
     if (!dmRec) M({ key: 'sec|dmarc', ernst: hasMail ? 'middel' : 'laag', titel: 'Geen DMARC voor e-mail', klant: `Ontvangers kunnen niet controleren of e-mail van @${bare} echt van u komt. Phishing in uw naam wordt zo makkelijker.`, tech: `Geen v=DMARC1-record op _dmarc.${bare}.`, wie: 'Wie uw domein en e-mail beheert (hosting- of e-mailpartij)' });
     else if (/p=none/i.test(dmRec)) M({ key: 'sec|dmarc', ernst: 'laag', titel: 'DMARC staat alleen op observeren', klant: 'Er is een DMARC-instelling, maar valse e-mails in uw naam worden nog niet tegengehouden.', tech: dmRec + '. Naar p=quarantine of p=reject gaan.', wie: 'Wie uw domein en e-mail beheert (hosting- of e-mailpartij)' });
   }
+
+  if (challenged.size) out.nietGecontroleerd.push(`${challenged.size} adressen: de server toonde een robotcontrole in plaats van de pagina (${[...challenged].slice(0, 4).join(', ')}${challenged.size > 4 ? ' …' : ''}). Wat daar staat, is niet beoordeeld.`);
 
   // 8. Certificaat
   if (scan.cert?.viaProxy) out.nietGecontroleerd.push('vervaldatum van het certificaat (meting via proxy)');

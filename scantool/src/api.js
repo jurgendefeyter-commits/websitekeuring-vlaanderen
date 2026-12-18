@@ -23,12 +23,12 @@ const DOC_PATHS = [
   { path: '/swagger.json', test: (t) => /"swagger"\s*:\s*"2|"openapi"\s*:/.test(t), naam: 'Swagger-beschrijving' },
   { path: '/v2/api-docs', test: (t) => /"swagger"\s*:\s*"2/.test(t), naam: 'Swagger-beschrijving (Spring)' },
   { path: '/v3/api-docs', test: (t) => /"openapi"\s*:\s*"3/.test(t), naam: 'OpenAPI-beschrijving (Spring)' },
-  { path: '/api-docs', test: (t) => /"(openapi|swagger)"\s*:|swagger-ui/i.test(t), naam: 'API-documentatie' },
-  { path: '/api/docs', test: (t) => /"(openapi|swagger)"\s*:|swagger-ui|redoc/i.test(t), naam: 'API-documentatie' },
-  { path: '/swagger-ui.html', test: (t) => /swagger-ui/i.test(t), naam: 'Swagger-testconsole' },
-  { path: '/swagger-ui/', test: (t) => /swagger-ui/i.test(t), naam: 'Swagger-testconsole' },
-  { path: '/graphiql', test: (t) => /graphiql/i.test(t) && /<html/i.test(t), naam: 'GraphQL-testconsole (GraphiQL)' },
-  { path: '/graphql', test: (t) => /graphiql|graphql-playground/i.test(t) && /<html/i.test(t), naam: 'GraphQL-testconsole', graphql: (t) => /"errors"\s*:|must provide (a )?query|GET query missing/i.test(t) },
+  { path: '/api-docs', test: (t) => /"(openapi|swagger)"\s*:|swagger-ui-bundle|SwaggerUIBundle/i.test(t), naam: 'API-documentatie' },
+  { path: '/api/docs', test: (t) => /"(openapi|swagger)"\s*:|swagger-ui-bundle|SwaggerUIBundle|redoc(\.standalone)?\.js/i.test(t), naam: 'API-documentatie' },
+  { path: '/swagger-ui.html', test: (t) => /swagger-ui-bundle|SwaggerUIBundle|id=["']swagger-ui["']/i.test(t), naam: 'Swagger-testconsole' },
+  { path: '/swagger-ui/', test: (t) => /swagger-ui-bundle|SwaggerUIBundle|id=["']swagger-ui["']/i.test(t), naam: 'Swagger-testconsole' },
+  { path: '/graphiql', test: (t) => /graphiql(\.min)?\.(js|css)|<title>GraphiQL/i.test(t), naam: 'GraphQL-testconsole (GraphiQL)' },
+  { path: '/graphql', test: (t) => /graphiql(\.min)?\.(js|css)|<title>GraphiQL|graphql-playground/i.test(t), naam: 'GraphQL-testconsole', graphql: (t) => /"errors"\s*:|must provide (a )?query|GET query missing/i.test(t) },
 ];
 // Sleutels van externe diensten die in de browser horen, maar beperkt moeten zijn tot het eigen domein.
 const EXTERNE_SLEUTEL = [{ re: /\bAIza[0-9A-Za-z_-]{35}\b/, naam: 'Google-sleutel (bv. Maps)' }];
@@ -136,9 +136,11 @@ async function apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders }) {
   const docs = [];
   for (const d of DOC_PATHS) {
     if (NEVER.test(d.path)) continue;
-    try { const r = await get(d.path); if (r.status >= 500) continue;
-      if (r.status === 200 && d.test(r.body)) { docs.push(`${d.path} (${d.naam})`); add(d.path, 'documentatie', { status: r.status }).openbaarBedoeld = 'te bevestigen'; }
-      else if (d.graphql && [200, 400, 405].includes(r.status) && d.graphql(r.body)) add(d.path, 'vaste controle (GraphQL)', { status: r.status }).note('GraphQL-adres actief; niet bevraagd');
+    try { const r = await get(d.path); if (r.challenge || r.status >= 500) continue;
+      // Sommige servers herhalen het gevraagde adres in hun antwoord; dat telt niet als inhoud.
+      const body = r.body.split(d.path).join('').split(encodeURIComponent(d.path)).join('');
+      if (r.status === 200 && d.test(body)) { docs.push(`${d.path} (${d.naam})`); add(d.path, 'documentatie', { status: r.status }).openbaarBedoeld = 'te bevestigen'; }
+      else if (d.graphql && [200, 400, 405].includes(r.status) && d.graphql(body)) add(d.path, 'vaste controle (GraphQL)', { status: r.status }).note('GraphQL-adres actief; niet bevraagd');
     } catch { /* geen */ }
   }
   if (docs.length) M({ key: 'sec|api-docs', ernst: 'laag', zekerheid: 'vastgesteld', titel: 'Beschrijving van de API is publiek',
