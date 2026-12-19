@@ -71,14 +71,27 @@ async function doh(api, name, type) {
   } catch (e) { return { error: e.message.split('\n')[0] }; }
 }
 
-async function security(scan) {
+// Veilige versie: alleen adressen opvragen die de crawl of een gewone bezoeker al opvroeg.
+// Gevoelige paden (/.env, /wp-login.php, readme.txt van plugins, /wp-json/ ...) worden dan niet opgevraagd.
+const OVERGESLAGEN_VEILIG = [
+  'gevoelige bestanden (zoals /.env, /.git, reservekopieën van wp-config, /.htpasswd, /phpinfo.php)',
+  'mapinhoud (directory listing) en publieke inlogpagina\'s',
+  'WordPress-gebruikersnamen, XML-RPC en installatiebestanden',
+  'versies van plugins via readme.txt, en API-documentatie en API-index',
+];
+
+async function security(scan, { veilig = false } = {}) {
   const origin = scan.origin; const host = new URL(origin).hostname; const bare = host.replace(/^www\./, '');
   const px = /^(localhost|127\.|\[::1\])/.test(new URL(scan.origin).hostname) ? null : (process.env.HTTPS_PROXY || process.env.https_proxy);
   const api = await pwRequest.newContext({ userAgent: UA, ignoreHTTPSErrors: true, ...(px ? { proxy: { server: px } } : {}) });
-  const out = { checkedAt: new Date().toISOString(), gegevens: {}, meldingen: [], nietGecontroleerd: [] };
+  const out = { checkedAt: new Date().toISOString(), gegevens: {}, meldingen: [], nietGecontroleerd: veilig ? OVERGESLAGEN_VEILIG.map((x) => `${x}: niet gecontroleerd in de veilige versie`) : [] };
   const M = (m) => out.meldingen.push(m);
+  const gezien = new Set(['/']);
+  const zie = (u) => { try { const x = new URL(u, origin); if (x.origin === origin) gezien.add(x.pathname + x.search); } catch { /* geen */ } };
+  for (const p of scan.pages || []) { zie(p.url); (p.api || []).forEach((a) => zie(a.url || a.adres || '')); }
   const get = async (p, opts = {}) => {
     if (NEVER.test(p)) throw new Error('weigering: pad kan een actie starten');
+    if (veilig && !gezien.has(p)) throw new Error('veilige versie: niet opgevraagd');
     const r = await api.fetch(origin + p, { method: opts.head ? 'HEAD' : 'GET', timeout: 15000, maxRedirects: opts.follow === false ? 0 : 5 });
     const ct = r.headers()['content-type'] || ''; const body = opts.head ? '' : (await r.body()).subarray(0, 200000).toString('latin1');
     const challenge = !opts.head && CHALLENGE.test(body); if (challenge) challenged.add(p);
@@ -120,7 +133,7 @@ async function security(scan) {
   page.on('response', async (r) => {
     try {
       const u = r.url(); if (new URL(u).origin !== origin) return; const ct = r.headers()['content-type'] || '';
-      if (/javascript/.test(ct) || /\.js(\?|$)/.test(u)) scriptUrls.add(u);
+      if (/javascript/.test(ct) || /\.js(\?|$)/.test(u)) { scriptUrls.add(u); zie(u); }
     } catch { /* antwoord niet meer beschikbaar */ }
   });
   try {
@@ -282,7 +295,7 @@ async function security(scan) {
   for (const p of pagesForHtml) {
     let r; try { r = await get(new URL(p.url).pathname + new URL(p.url).search); } catch { continue; }
     const pg = p.url.replace(origin, '') || '/';
-    for (const m of r.body.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)) { try { const u = new URL(m[1], p.url); if (u.origin === origin) scriptUrls.add(u.href); } catch { /* geen */ } }
+    for (const m of r.body.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)) { try { const u = new URL(m[1], p.url); if (u.origin === origin) { scriptUrls.add(u.href); zie(u.href); } } catch { /* geen */ } }
     for (const c of r.body.matchAll(/<!--([\s\S]*?)-->/g)) { const t = c[1]; const m = t.match(COMMENT_SECRET); if (m) commentHits.push(`${pg}: commentaar met "${m[1]}" (${mask(m[0].split(/[:=]/).slice(1).join('').trim())})`); }
     for (const s of SECRETS) { const m = r.body.match(s.re); if (m && (!s.ok || s.ok(m[1] || m[0]))) secretHits.push({ vast: s.vast, txt: `${s.naam} in de HTML van ${pg} (${mask(m[1] || m[0])})` }); }
   }

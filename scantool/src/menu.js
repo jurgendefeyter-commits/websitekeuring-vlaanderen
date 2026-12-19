@@ -7,6 +7,7 @@ const { DEFAULT_INDEX } = require('./lekken');
 
 const RUNS = path.join(ROOT, 'runs');
 const SLEUTEL = path.join(ROOT, 'data', 'wordfence-sleutel.txt');
+let veilig = true; // gekozen bij opstart
 const fmt = (d) => new Date(d.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, 'T$1:$2:$3.$4Z')).toLocaleString('nl-BE', { dateStyle: 'medium', timeStyle: 'short' });
 
 function domeinen() {
@@ -31,13 +32,14 @@ async function kiesDomein(titel) {
 
 async function opties() {
   const o = {};
-  if (!(await jaNee('Standaardinstellingen gebruiken (100 pagina\'s, 300 ms tussen pagina\'s)?', true))) {
-    o.maxPages = Number(await vraag('Hoogstens hoeveel pagina\'s? [100] ', '100')) || 100;
-    o.vertraging = Number(await vraag('Wachttijd tussen pagina\'s in ms (hoger = zachter voor kleine servers)? [300] ', '300')) || 300;
-    o.perSectie = Number(await vraag('Hoogstens hoeveel pagina\'s per sectie (bv. per /product/)? [25] ', '25')) || 25;
-    o.extern = await jaNee('Ook links naar andere websites controleren?', false);
+  const d = veilig ? { p: 50, v: 1000, s: 10 } : { p: 100, v: 300, s: 25 };
+  if (!(await jaNee(`Standaardinstellingen gebruiken (${d.p} pagina's, ${d.v} ms tussen pagina's)?`, true))) {
+    o.maxPages = Number(await vraag(`Hoogstens hoeveel pagina's? [${d.p}] `, String(d.p))) || d.p;
+    o.vertraging = Math.max(veilig ? 1000 : 0, Number(await vraag(`Wachttijd tussen pagina's in ms (hoger = zachter voor kleine servers)? [${d.v}] `, String(d.v))) || d.v);
+    o.perSectie = Number(await vraag(`Hoogstens hoeveel pagina's per sectie (bv. per /product/)? [${d.s}] `, String(d.s))) || d.s;
+    if (!veilig) o.extern = await jaNee('Ook links naar andere websites controleren?', false);
   }
-  return o;
+  return { ...o, veilig };
 }
 
 async function nieuweKeuring() {
@@ -72,7 +74,7 @@ async function testcasesKiezen() {
   const { identify } = require('./identify'); const { sitetype } = require('./sitetype'); const { goedkeuren } = require('./goedkeuren');
   const scan = JSON.parse(fs.readFileSync(path.join(d.dir, d.last, 'scan.json'), 'utf8'));
   console.log(`\nOp basis van de scan van ${fmt(d.last)}. De keuze geldt voor de volgende keuring of herkeuring van ${d.naam}.`);
-  const r = await goedkeuren({ origin: scan.origin, stAuto: sitetype(scan), maak: (st) => identify(scan, st), keuzeFile: path.join(d.dir, 'testcases-keuze.json'), interactief: true, vraagHergebruik: false });
+  const r = await goedkeuren({ origin: scan.origin, stAuto: sitetype(scan), maak: (st) => identify(scan, st, { veilig }), keuzeFile: path.join(d.dir, 'testcases-keuze.json'), interactief: true, vraagHergebruik: false });
   if (r) console.log(`Bewaard: ${r.cases.filter((c) => c.geautomatiseerd).length} testcases gekozen voor ${d.naam}.`);
 }
 
@@ -112,7 +114,7 @@ async function demo() {
   const args = [path.join(ROOT, 'testsite', 'server.js'), ...(type ? ['--type', type] : []), ...(hersteld ? ['--hersteld'] : [])];
   const site = spawn(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
   await new Promise((r) => setTimeout(r, 800));
-  try { await runKeuring('http://localhost:4321', { interactief: true }); } finally { site.kill(); }
+  try { await runKeuring('http://localhost:4321', { interactief: true, veilig }); } finally { site.kill(); }
 }
 
 function hulp() {
@@ -122,9 +124,11 @@ Zo werkt een keuring
   2. Ze herkent het soort site (webshop, reservaties, offerteaanvragen of vitrinesite)
      en stelt testcases voor, met vaste klantreizen voor dat soort site.
   3. Jij kijkt de testcases na: aan- of uitvinken, sitetype corrigeren, eigen testcases toevoegen.
+  In de veilige versie leest de tool alleen wat een bezoeker ziet: geen gevoelige adressen,
+  geen lege formulieren, niets in een mandje, en een trage crawl.
   4. Playwright voert de gekozen testcases uit. Klantreizen stoppen altijd vlak vóór de laatste klik:
      nooit bestellen, betalen, reserveren of een formulier versturen. Een webshop-klantreis legt
-     hoogstens één product in een winkelmandje.
+     hoogstens één product in een winkelmandje (alleen in de uitgebreide versie).
   5. Je krijgt een technisch rapport en een samenvatting van één pagina, als HTML en PDF.
   Een herkeuring vergelijkt met de vorige keuring van dezelfde site en gebruikt dezelfde testcases.
 Meer uitleg: LEESMIJ.md`);
@@ -138,11 +142,31 @@ const KEUZES = [
   ['Lekkendatabank bijwerken (Wordfence)', lekkenBijwerken],
   ['Uitproberen met de testsite', demo],
   ['Uitleg', hulp],
+  ['Andere versie kiezen (veilig of uitgebreid)', kiesVersie],
 ];
+
+async function kiesVersie() {
+  console.log(`
+Kies de versie:
+  1  Veilige versie (aanbevolen zonder beroepsverzekering)
+     Leest alleen wat een gewone bezoeker ziet. Trage crawl (1 pagina per seconde, hoogstens 50).
+     Geen gevoelige adressen (/.env, /wp-login.php ...), geen lege formulieren, niets in een mandje.
+  2  Uitgebreide versie
+     Alles uit de veilige versie, plus: gevoelige adressen en inlogpagina's opvragen, lege formulieren
+     indienen om te zien of ze geweigerd worden, en in een webshop één product in het mandje leggen.
+     Alleen met schriftelijke toestemming van de eigenaar.`);
+  const k = await vraag('Keuze [1]: ', '1');
+  if (k === null) return;
+  if (k === '2') veilig = !(await jaNee('Gaf de eigenaar schriftelijk toestemming voor de uitgebreide versie?', false));
+  else veilig = true;
+  console.log(`\nGekozen: ${veilig ? 'VEILIGE' : 'UITGEBREIDE'} versie.`);
+}
 
 async function menu() {
   console.log('\n=== Websitekeuring ===');
+  await kiesVersie();
   for (;;) {
+    console.log(`\n--- ${veilig ? 'Veilige versie' : 'UITGEBREIDE versie'} ---`);
     const db = fs.existsSync(DEFAULT_INDEX) ? Math.floor((Date.now() - fs.statSync(DEFAULT_INDEX).mtimeMs) / 86400000) : null;
     console.log(`\n${KEUZES.map(([t], i) => `  ${i + 1}  ${t}`).join('\n')}\n  0  Stoppen`);
     if (db === null) console.log('\n  Let op: de lekkendatabank is nog niet opgehaald (keuze 5).');

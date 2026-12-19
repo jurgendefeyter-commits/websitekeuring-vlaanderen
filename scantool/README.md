@@ -9,7 +9,7 @@ Een eenvoudige, werkende demo van de Websitekeuring uit de conceptnota:
 5. **Playwright-tests** (`tests/keuring.spec.js`, `tests/klantreizen.js`).
 6. **Rapport**: een Nederlandstalig HTML-rapport met een samenvatting voor de zaakvoerder en meetgegevens voor de webbouwer. Een volgende run op dezelfde site toont per bevinding of ze **nieuw**, **open** of **hersteld** is (herkeuring).
 
-Het menu (`npm start`, `src/menu.js`) bundelt keuring, herkeuring, testcases kiezen, rapporten openen, de lekkendatabank bijwerken en de testsites. Volledige uitleg voor gebruik op een eigen pc: `LEESMIJ.md`.
+Twee versies: **veilig** (standaard; alleen wat een bezoeker ziet, trage crawl, geen gevoelige paden, geen lege formulieren, geen mandje) en **uitgebreid** (`--uitgebreid`). Het menu (`npm start`, `src/menu.js`) vraagt de versie bij het opstarten en bundelt keuring, herkeuring, testcases kiezen, rapporten openen, de lekkendatabank bijwerken en de testsites. Volledige uitleg voor gebruik op een eigen pc: `LEESMIJ.md`.
 
 **Veiligheid** (`src/veiligheid.js`, zelftest met `npm run zelftest`): de scan en de tests blokkeren elk verzoek dat geen GET is. Enige uitzondering: een webshop-klantreis mag één product in een winkelmandje leggen. Bestellingen, conceptbestellingen en betaaldiensten zijn altijd geblokkeerd, en knoppen om te bestellen, betalen, bevestigen of verzenden worden nooit aangeklikt. Scan alleen sites waarvoor je toestemming hebt van de eigenaar.
 

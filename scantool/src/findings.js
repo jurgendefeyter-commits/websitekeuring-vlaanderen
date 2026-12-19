@@ -13,6 +13,7 @@ const IMPACT = {
 const IMPACT_REIS = {
   'webshop-zoeken': 'Een klant die in de webshop een product zoekt, vindt het niet.',
   'webshop-bestellen': 'Een klant raakt in de webshop niet tot aan de kassa. Dat kost rechtstreeks verkoop.',
+  'webshop-bestellen-veilig': 'In de webshop werkt de bestelknop, het mandje of de kassa niet. Dat kost rechtstreeks verkoop.',
   reservatie: 'Een klant die wil reserveren, raakt niet tot aan het bevestigen van de reservatie.',
   offerte: 'Een klant die een offerte wil aanvragen, kan het aanvraagformulier niet volledig invullen.',
   contact: 'Een bezoeker vindt via het menu niet hoe hij of zij u kan bereiken.',
@@ -128,6 +129,8 @@ function buildFindings(scan, cases, tests, runDir) {
     klant: `Er staan ${copies.length} kopie- of testpagina's publiek online. Bezoekers en zoekmachines kunnen die vinden.`, webbouwer: copies.map((p) => rel(p.url, o)).join(', ') });
   for (const m of scan.security?.meldingen || []) add({ key: m.key, prioriteit: m.ernst, categorie: 'Beveiliging', pagina: '/', titel: m.titel, klant: m.klant, webbouwer: m.tech, wie: m.wie, zekerheid: m.zekerheid || 'vastgesteld', ...(m.dringend ? { dringend: true } : {}) });
   for (const n of scan.security?.nietGecontroleerd || []) unchecked.add(n);
+  if (scan.nietGecontroleerdeLinks) unchecked.add(`${scan.nietGecontroleerdeLinks} links naar niet bezochte pagina's: niet gecontroleerd in de veilige versie (minder verzoeken)`);
+  if (scan.modus === 'veilig') unchecked.add('lege formulieren indienen en een product in het winkelmandje leggen: niet gedaan in de veilige versie');
   const h = scan.pages[0]?.headers || {};
   const hdrs = [['strict-transport-security', 'HSTS', o.startsWith('https')], ['content-security-policy', 'Content-Security-Policy', true],
     ['x-content-type-options', 'X-Content-Type-Options', true], ['x-frame-options', 'X-Frame-Options (of CSP frame-ancestors)', !/frame-ancestors/.test(h['content-security-policy'] || '')],
@@ -160,11 +163,17 @@ function buildFindings(scan, cases, tests, runDir) {
   return out;
 }
 
-function compare(current, previous) {
-  if (!previous) return { current: current.map((f) => ({ ...f, status: 'gevonden' })), fixed: [] };
+// Meldingen die alleen de uitgebreide versie kan vinden. In een veilige keuring tellen ze niet als "hersteld":
+// ze werden gewoon niet opnieuw gecontroleerd.
+const ALLEEN_UITGEBREID = /^(sec\|(bestand\||directory-listing|login-publiek|php-|wp-gebruikers|wp-readme|xmlrpc|api-|plugin-lek|cms-lek|plugin-versies)|test\|formulier-validatie|test\|klantreis\|webshop-bestellen\|)/;
+
+function compare(current, previous, { veilig = false } = {}) {
+  if (!previous) return { current: current.map((f) => ({ ...f, status: 'gevonden' })), fixed: [], overgeslagen: [] };
   const prevKeys = new Set(previous.map((f) => f.key)); const curKeys = new Set(current.map((f) => f.key));
+  const weg = previous.filter((f) => !curKeys.has(f.key));
+  const overgeslagen = veilig ? weg.filter((f) => ALLEEN_UITGEBREID.test(f.key)) : [];
   return { current: current.map((f) => ({ ...f, status: prevKeys.has(f.key) ? 'open' : 'nieuw' })),
-    fixed: previous.filter((f) => !curKeys.has(f.key)).map((f) => ({ ...f, status: 'hersteld' })) };
+    fixed: weg.filter((f) => !overgeslagen.includes(f)).map((f) => ({ ...f, status: 'hersteld' })), overgeslagen };
 }
 
 module.exports = { testResults, buildFindings, compare };

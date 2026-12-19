@@ -76,6 +76,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 
 http.createServer((req, res) => {
   const u = new URL(req.url, `http://localhost:${PORT}`);
+  if (process.env.REQLOG) console.log(`REQ ${req.method} ${u.pathname}${u.search}`); // elk verzoek tonen (om de veilige versie na te kijken)
   const send = (code, body, type = 'text/html; charset=utf-8', extra = {}) => {
     const h = { 'Content-Type': type };
     if (!FIXED) Object.assign(h, { 'X-Powered-By': 'PHP/7.4.33', 'Set-Cookie': 'PHPSESSID=abc123; Path=/' });

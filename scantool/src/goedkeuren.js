@@ -40,7 +40,7 @@ function toon(cases, st, origin) {
   console.log('\n Nr  Kies  Prio    Testcase');
   cases.forEach((c, i) => {
     const kies = !c.automatiseerbaar ? '[-]' : c.geautomatiseerd ? '[x]' : '[ ]';
-    const extra = c.let_op ? `  !! ${c.let_op}` : !c.automatiseerbaar ? (c.type === 'handmatig' ? '  (met de hand)' : '  (na afspraak, niet automatisch)') : '';
+    const extra = c.let_op ? `  !! ${c.let_op}` : !c.automatiseerbaar ? (c.type === 'handmatig' ? '  (met de hand)' : c.alleenUitgebreid ? '  (alleen in de uitgebreide versie)' : '  (na afspraak, niet automatisch)') : '';
     console.log(`${String(i + 1).padStart(3)}  ${kies}   ${c.prioriteit.padEnd(6)}  ${c.titel}${c.bron === 'eigen' ? ' (eigen)' : ''}  ${pad(c.pagina, origin)}${extra}`);
   });
   const n = cases.filter((c) => c.geautomatiseerd).length;
