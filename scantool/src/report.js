@@ -36,7 +36,8 @@ ol.fb{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14p
 details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}img.shot{max-width:100%;border:1px solid var(--line);margin-top:6px}
 </style></head><body><main>
 <header class="top"><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Websitekeuring · ${previousRun ? 'herkeuring' : 'eerste keuring'}</div>
-<h1>${esc(new URL(o).hostname)}</h1><div class="meta"><a href="samenvatting.pdf">Samenvatting voor de zaakvoerder (1 pagina, PDF)</a></div><div class="meta">Gecontroleerd op ${fmt(scan.scannedAt)}${previousRun ? ` · vergeleken met keuring van ${fmt(previousRun)}` : ''}</div></header>
+<h1>${esc(new URL(o).hostname)}</h1><div class="meta"><a href="samenvatting.pdf">Samenvatting voor de zaakvoerder (1 pagina, PDF)</a></div><div class="meta">Gecontroleerd op ${fmt(scan.scannedAt)}${previousRun ? ` · vergeleken met keuring van ${fmt(previousRun)}` : ''}</div>
+${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(scan.sitetype.naam)}</b>${scan.sitetype.ook?.length ? ` (ook ${esc(scan.sitetype.ook.join(', '))})` : ''} · ${esc(scan.sitetype.signalen.slice(0, 3).join('; '))}</div>` : ''}</header>
 
 <div class="cards">
 <div class="card"><div class="v">${scan.pages.length}</div><div class="l">pagina's gescand${scan.truncated ? ` (limiet ${scan.maxPages} bereikt)` : ''}</div></div>
@@ -59,6 +60,7 @@ ${fixed.map((f) => `<tr><td>${badge(f.prioriteit)}</td><td>${esc(f.klant)}</td><
 ${SUB.map((x) => { const v = veilig.subs[x.id]; return `<tr><td>${x.naam}</td><td>${v.score}</td><td style="color:${v.licht.c};font-weight:600">${v.licht.t}</td><td>${v.items.length ? v.items.map((f) => esc(f.titel || f.key)).join('<br>') : '–'}</td></tr>`; }).join('')}</table>
 
 <h2>Geteste klantprocessen</h2>
+<p class="meta">Klantreizen volgen de weg van een echte klant en stoppen vlak vóór de laatste klik: er werd niets besteld, betaald, gereserveerd of verstuurd.${auto.some((c) => c.data?.mandje) ? ' Voor de webshop werd één product in een winkelmandje gelegd; dat is geen bestelling.' : ''}</p>
 <table><tr><th>Case</th><th>Wat werd getest</th><th>Resultaat</th></tr>
 ${auto.map((c) => { const t = tests.find((t) => t.id === c.id); const ok = t?.status === 'passed';
     return `<tr><td class="mono">${c.id}</td><td><b>${esc(c.titel)}</b><br><span class="meta">${esc(c.pagina?.replace(o, '') || '/')} · ${esc(c.waarom)}</span>
@@ -72,10 +74,10 @@ ${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}${f.categorie === 'B
 ${f.screenshot ? `<details><summary>Screenshot</summary><img class="shot" src="${esc(f.screenshot)}" alt="screenshot"></details>` : ''}</td><td>${st(f.status)}</td></tr>`).join('')}</table>` : '<p>Geen meldingen.</p>'}
 
 <h2>Voorgestelde testcases</h2>
-<p class="meta">Automatisch afgeleid uit de scan. De drie belangrijkste automatiseerbare cases werden uitgevoerd; de rest vraagt een afspraak met de eigenaar.</p>
+<p class="meta">Automatisch afgeleid uit de scan en het sitetype, daarna door de keurder nagekeken en aangevuld. Wat niet automatisch kan, vraagt een afspraak met de eigenaar of een test met de hand.</p>
 <table><tr><th>Case</th><th>Prioriteit</th><th>Testcase</th><th>Waarom</th><th>Uitgevoerd</th></tr>
 ${cases.map((c) => `<tr><td class="mono">${c.id}</td><td>${badge(c.prioriteit)}</td><td>${esc(c.titel)}<br><span class="mono meta">${esc(c.pagina?.replace(o, '') || '/')}</span></td><td>${esc(c.waarom)}</td>
-<td>${c.geautomatiseerd ? 'Ja' : c.automatiseerbaar ? 'Kan' : 'Na afspraak'}</td></tr>`).join('')}</table>
+<td>${c.geautomatiseerd ? 'Ja' : c.automatiseerbaar ? 'Niet gekozen' : c.type === 'handmatig' ? 'Met de hand' : 'Na afspraak'}${c.bron === 'eigen' ? '<br><span class="meta">eigen testcase</span>' : ''}</td></tr>`).join('')}</table>
 
 <h2>Technische gegevens</h2>
 <div class="cards">

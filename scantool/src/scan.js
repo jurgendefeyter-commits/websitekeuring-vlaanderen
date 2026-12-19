@@ -3,6 +3,7 @@
 const { chromium, request: pwRequest } = require('playwright');
 const tls = require('tls');
 const apiLog = require('./api');
+const { herkenDiensten } = require('./sitetype');
 
 const UA = 'Websitekeuring-demo/0.1 (+toestemming eigenaar)';
 // Webshop-veiligheid: links die iets in een mandje leggen, afrekenen, inloggen of uitloggen worden niet gevolgd.
@@ -150,11 +151,21 @@ async function scan(startUrl, opts = {}) {
           hasMail: !!document.querySelector('a[href^="mailto:"]') || /[\w.-]+@[\w-]+\.[\w.]+/.test(document.body.innerText),
           words: document.body.innerText.trim().split(/\s+/).filter(Boolean).length,
           generator: document.querySelector('meta[name=generator]')?.content || '',
+          // Signalen voor het sitetype (webshop, reservatie, offerte): klasse van body, ingebedde diensten,
+          // knoppen en links met een duidelijke actie en enkele kernwoorden uit de tekst.
+          bodyClass: String(document.body.className || '').slice(0, 300),
+          iframes: [...document.querySelectorAll('iframe[src]')].map((f) => f.src).slice(0, 10),
+          ctas: [...document.querySelectorAll('a[href], button, [role=button], input[type=submit]')]
+            .map((e) => ({ text: txt(e), href: e.href || '' }))
+            .filter((x) => /winkelmand|winkelwagen|mandje|\bcart\b|afrekenen|checkout|kassa|bestel|koop|shop|winkel|reserv|boek|booking|afspraak|tickets?|offerte|prijsaanvraag|prijsopgave|bestek|vrijblijvend/i.test(x.text + ' ' + x.href))
+            .slice(0, 40),
+          kernwoorden: [...new Set((document.body.innerText.toLowerCase().match(/afhalen|afhaling|click\s*(&|and|en)\s*collect|levering|verzendkosten|winkelmandje|in mandje|reserveren|reservatie|reservering|beschikbaarheid|afspraak maken|tickets|offerte|prijsaanvraag|prijsofferte|vrijblijvend|bestek|gratis verplaatsing/g) || []).map((w) => w.replace(/\s+/g, ' ')))],
           html: [...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).join(' ').slice(0, 5000),
         };
       });
       if (pages.length === 0) rec.platform = detectPlatform(info.generator + ' ' + info.html);
-      Object.assign(rec, { title: info.title, h1: info.h1, images: info.images, forms: info.forms, buttons: info.buttons, hasTel: info.hasTel, hasMail: info.hasMail, words: info.words });
+      Object.assign(rec, { title: info.title, h1: info.h1, images: info.images, forms: info.forms, buttons: info.buttons, hasTel: info.hasTel, hasMail: info.hasMail, words: info.words,
+        bodyClass: info.bodyClass, iframes: info.iframes, ctas: info.ctas.map((x) => ({ text: x.text, href: normalize(x.href, url) })), kernwoorden: info.kernwoorden, diensten: herkenDiensten(info.html + ' ' + info.iframes.join(' ') + ' ' + info.bodyClass) });
       rec.navLinks = info.links.filter((l) => l.nav).map((l) => ({ href: normalize(l.href), text: l.text })).filter((l) => l.href);
       rec.links = [];
       // Links op een foutpagina (404, 500) worden niet gevolgd: die horen niet bij de echte site.

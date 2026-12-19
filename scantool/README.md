@@ -3,15 +3,19 @@
 Een eenvoudige, werkende demo van de Websitekeuring uit de conceptnota:
 
 1. **Scan**: vindt alle pagina's van een site (sitemap.xml + interne links, respecteert robots.txt) en controleert per pagina de HTTP-status, dode links, ontbrekende afbeeldingen, scriptfouten, laadtijd, gemengde inhoud, beveiligingsheaders, certificaat en de doorverwijzing naar https.
-2. **Testcases**: leidt uit de scan automatisch de klantprocessen af die het testen waard zijn (menu, contact- en nieuwsbriefformulieren, zoekfunctie, login, bestel- of reserveerknoppen, contactgegevens) en kiest de drie belangrijkste die veilig te automatiseren zijn.
-3. **Playwright-tests**: voert die drie cases uit (`tests/keuring.spec.js`).
-4. **Rapport**: een Nederlandstalig HTML-rapport met een samenvatting voor de zaakvoerder en meetgegevens voor de webbouwer. Een volgende run op dezelfde site toont per bevinding of ze **nieuw**, **open** of **hersteld** is (herkeuring).
+2. **Sitetype** (`src/sitetype.js`): herkent webshop, reservaties, offerteaanvragen of vitrinesite aan ingebedde diensten (WooCommerce, Shopify, Zenchef, Calendly ...), productformulieren, knoppen en kernwoorden.
+3. **Testcases** (`src/identify.js`, `src/klantreizen.js`): de basiscases (menu, formulieren, zoeken, contactgegevens) plus vaste klantreizen per sitetype, zoals product in het mandje tot vlak vóór betalen, of een offerteformulier invullen tot vlak vóór verzenden.
+4. **Goedkeuren** (`src/goedkeuren.js`): de keurder vinkt aan of uit, corrigeert het sitetype en voegt eigen testcases toe. De keuze wordt per site bewaard voor de herkeuring.
+5. **Playwright-tests** (`tests/keuring.spec.js`, `tests/klantreizen.js`).
+6. **Rapport**: een Nederlandstalig HTML-rapport met een samenvatting voor de zaakvoerder en meetgegevens voor de webbouwer. Een volgende run op dezelfde site toont per bevinding of ze **nieuw**, **open** of **hersteld** is (herkeuring).
 
-**Veiligheid**: de scan en de tests blokkeren elk verzoek dat geen GET is. Er worden nooit formulieren echt verstuurd, nooit bestellingen geplaatst en nooit gegevens gewijzigd. Scan alleen sites waarvoor je toestemming hebt van de eigenaar.
+Het menu (`npm start`, `src/menu.js`) bundelt keuring, herkeuring, testcases kiezen, rapporten openen, de lekkendatabank bijwerken en de testsites. Volledige uitleg voor gebruik op een eigen pc: `LEESMIJ.md`.
+
+**Veiligheid** (`src/veiligheid.js`, zelftest met `npm run zelftest`): de scan en de tests blokkeren elk verzoek dat geen GET is. Enige uitzondering: een webshop-klantreis mag één product in een winkelmandje leggen. Bestellingen, conceptbestellingen en betaaldiensten zijn altijd geblokkeerd, en knoppen om te bestellen, betalen, bevestigen of verzenden worden nooit aangeklikt. Scan alleen sites waarvoor je toestemming hebt van de eigenaar.
 
 ## Installeren
 
-Nodig: Node.js 18 of nieuwer.
+Nodig: Node.js 20 of nieuwer (22 LTS aanbevolen).
 
 ```bash
 npm install

@@ -1,6 +1,8 @@
 # Websitekeuring: de keuringstool op je eigen pc
 
-Deze map bevat de keuringstool (Node.js en Playwright). Ze doorloopt een website en maakt een technisch rapport en een samenvatting van één pagina voor de zaakvoerder, als HTML en PDF. Alle controles zijn passief: de tool leest wat een gewone bezoeker ziet, vult niets in en logt niet in.
+Deze map bevat de keuringstool (Node.js en Playwright). Ze doorloopt een website, herkent het soort site (webshop, reservaties, offerteaanvragen of vitrinesite), stelt testcases en klantreizen voor die jij goedkeurt, voert ze uit en maakt een technisch rapport en een samenvatting van één pagina voor de zaakvoerder, als HTML en PDF.
+
+De controles zijn passief: de tool leest wat een gewone bezoeker ziet en logt niet in. Klantreizen stoppen altijd vlak vóór de laatste klik: de tool bestelt, betaalt, reserveert of verstuurt nooit iets. Een webshop-klantreis legt hoogstens één product in een winkelmandje; dat is geen bestelling.
 
 Keur alleen sites waarvoor de eigenaar toestemming gaf.
 
@@ -66,13 +68,103 @@ De tool bewaart de databank in `data/lekken-index.json`. Doe dit één keer per 
 
 Lukt het ophalen niet (bijvoorbeeld HTTP 401 of 403), kijk dan na of de sleutel volledig gekopieerd is. Wordfence wijzigt soms hoe de sleutel meegestuurd moet worden; de tool stuurt hem als `Authorization: Bearer <sleutel>` naar `https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production`.
 
-## 4. Een keuring uitvoeren
+## 4. Het menu (de gewone manier)
+
+Windows: dubbelklik op `Websitekeuring.cmd` in de map `scantool`. Of in een terminal in die map:
+
+```
+npm start
+```
+
+Je krijgt dan:
+
+```
+  1  Nieuwe keuring
+  2  Herkeuring van een eerder gekeurde site
+  3  Testcases kiezen voor een site (zonder te testen)
+  4  Rapporten openen
+  5  Lekkendatabank bijwerken (Wordfence)
+  6  Uitproberen met de testsite
+  7  Uitleg
+  0  Stoppen
+```
+
+Typ het nummer en druk op Enter. Bij een vraag met `(J/n)` is Enter hetzelfde als ja, bij `(j/N)` hetzelfde als nee.
+
+- **1 Nieuwe keuring** vraagt het adres, of de eigenaar toestemming gaf, en of je de standaardinstellingen wilt. Daarna loopt de keuring (zie hieronder).
+- **2 Herkeuring** toont de sites die al gekeurd zijn met de laatste datum en score. Kies er een; de tool gebruikt hetzelfde adres en dezelfde testcases als de vorige keer en vergelijkt met de vorige keuring.
+- **3 Testcases kiezen** gebruikt de laatste scan van een site om de testcases voor de volgende keuring klaar te zetten, zonder iets te testen. Handig na een gesprek met de klant.
+- **4 Rapporten openen** opent de map van een keuring in Verkenner.
+- **5 Lekkendatabank bijwerken** haalt de Wordfence-databank op (stap 3). Staat de sleutel niet in `WORDFENCE_API_KEY`, dan vraagt het menu hem en kan het hem op deze pc onthouden in `data\wordfence-sleutel.txt`. Het menu waarschuwt als de databank ouder is dan 7 dagen.
+- **6 Uitproberen met de testsite** start een testsite op je eigen pc en keurt ze meteen (zie stap 5).
+
+### Zo verloopt een keuring
+
+1. **Scan.** De tool bekijkt de pagina's en doet de passieve securitycontroles.
+2. **Sitetype.** De tool herkent het soort site en zegt waaraan, bijvoorbeeld "WooCommerce gevonden in de broncode; 2 productpagina's met een knop om te bestellen".
+3. **Testcases goedkeuren.** Je ziet een lijst zoals deze:
+
+```
+ Nr  Kies  Prio    Testcase
+  1  [x]   hoog    Alle menu-items openen een werkende pagina  /
+  2  [x]   middel  Zoekfunctie geeft een resultatenpagina  /
+  3  [x]   hoog    Contactformulier weigert een lege inzending  /contact
+  4  [-]   hoog    Contactformulier komt echt aan bij de eigenaar  /contact  (na afspraak, niet automatisch)
+  6  [x]   hoog    Klantreis webshop: klant zoekt een product en vindt het  /
+  7  [x]   hoog    Klantreis webshop: product in het mandje en door tot vlak vóór betalen (met afhaling)  /product/rundsgehakt/  !! Legt één product in een winkelmandje (geen bestelling).
+  8  [x]   middel  Klantreis gsm: het menu werkt op een smartphone  /
+```
+
+`[x]` wordt uitgevoerd, `[ ]` niet, `[-]` kan niet automatisch. Wat je kunt typen:
+
+| Typ | Wat het doet |
+| --- | --- |
+| `2 5` of `3-6` | die testcases aan- of uitzetten |
+| `a` / `g` | alles aan / alles uit |
+| `v` | het voorstel van de tool terugzetten |
+| `i 7` | uitleg bij testcase 7 |
+| `+` | eigen testcase toevoegen: een pagina moet een tekst tonen, een pagina moet werken, of iets om met de hand te testen (komt als notitie in het rapport) |
+| `x 9` | eigen testcase 9 verwijderen |
+| `t` | het sitetype zelf kiezen als de tool zich vergist |
+| Enter of `ok` | starten |
+| `s` | stoppen zonder te testen |
+
+Je keuze wordt per site bewaard in `runs/<domein>/testcases-keuze.json`. Bij een herkeuring vraagt de tool "Dezelfde testcases als bij de vorige keuring gebruiken?", zodat de vergelijking eerlijk blijft.
+
+4. **Playwright-tests.** De gekozen testcases lopen in een onzichtbare browser.
+5. **Rapport.** Zoals vroeger, met het sitetype bovenaan en de klantreizen bij "Geteste klantprocessen".
+
+### Klantreizen per sitetype
+
+| Sitetype | Klantreis | Stopt vóór |
+| --- | --- | --- |
+| Webshop | product zoeken en terugvinden in de resultaten | – |
+| Webshop | productpagina, één product in het mandje, mandje openen, naar de kassa; bij afhaling: kijkt of afhalen te kiezen is | "Bestelling plaatsen" (niets ingevuld) |
+| Reservaties | reservatieknoppen op de startpagina werken, formulier openen, invullen met testgegevens. Externe dienst (Zenchef, Resengo, Calendly ...): kijkt alleen of de module laadt | bevestigen |
+| Offerteaanvragen | offerteknoppen op de startpagina werken, formulier openen, alle velden invullen met testgegevens, knop staat klaar | verzenden |
+| Vitrinesite | via het menu naar Contact, daar staat telefoon, e-mail of formulier | – |
+| Elke site | menu op gsm-formaat openen en een menu-item kiezen | – |
+
+Testgegevens zijn altijd herkenbaar: naam "Test Websitekeuring", e-mail test@websitekeuring.vlaanderen, telefoon 0470000000 en bij een bericht "TEST door websitekeuring.vlaanderen: dit formulier wordt niet verstuurd."
+
+**De harde grens** zit in `src/veiligheid.js` en geldt voor elke test:
+
+- Alles wat iets verstuurt (POST, PUT ...) wordt in de browser geblokkeerd. Enige uitzondering: in de webshop-klantreis het verzoek dat één product in het mandje legt.
+- Verzoeken die een bestelling of conceptbestelling aanmaken, en elke betaaldienst (Mollie, Stripe, PayPal, Bancontact ...), worden altijd geblokkeerd, ook als gewone paginaweergave.
+- Knoppen als "Bestelling plaatsen", "Betalen", "Verzenden", "Bevestigen" worden nooit aangeklikt.
+- `npm run zelftest` controleert die regels in een paar seconden.
+
+Een echte bestelling, betaling of inzending testen kan alleen op een testomgeving en met schriftelijke toestemming van de eigenaar. Dat zit bewust niet in de tool.
+
+Laat de eigenaar weten dat er tijdens de keuring één product in een winkelmandje kan belanden. Dat mandje verdwijnt vanzelf; er komt geen bestelling of mail bij hem binnen. Wil hij dat niet, zet de klantreis dan uit bij het goedkeuren.
+
+### Zonder menu
 
 ```
 npm run keuring -- https://www.voorbeeld.be
 ```
 
-Let op de twee streepjes na `keuring`. Handige opties:
+Let op de twee streepjes na `keuring`. Ook dan krijg je de stap "testcases goedkeuren". Handige opties:
 
 | Optie | Betekenis | Standaard |
 | --- | --- | --- |
@@ -80,6 +172,7 @@ Let op de twee streepjes na `keuring`. Handige opties:
 | `--vertraging 500` | wachttijd tussen pagina's in milliseconden (zachter voor kleine servers) | 300 |
 | `--per-sectie 10` | hoogstens zoveel pagina's per sectie, bv. per /product/ | 25 |
 | `--extern` | ook externe links controleren | uit |
+| `--geen-vragen` | niets vragen: het voorstel (of de bewaarde keuze voor die site) gebruiken | uit |
 
 Voorbeeld: `npm run keuring -- https://www.voorbeeld.be --max-paginas 50 --vertraging 500`
 
@@ -87,31 +180,33 @@ Een keuring duurt meestal 2 tot 10 minuten. De uitkomst staat in `runs/<domein>/
 
 - `samenvatting.pdf`: één pagina voor de zaakvoerder
 - `rapport.pdf` en `rapport.html`: het technische rapport voor de webbouwer
-- `bevindingen.json`, `scores.json`, `scan.json`: ruwe gegevens
+- `bevindingen.json`, `scores.json`, `scan.json`, `testcases.json`: ruwe gegevens
 
 Toont de terminal `!! DEZELFDE DAG MELDEN`, dan is er iets ernstigs gevonden (bijvoorbeeld een plugin met een ernstig lek of een leesbare geheime sleutel). Bel of mail de eigenaar dezelfde dag; wacht niet op het rapport.
 
 **API-inventaris:** achteraan het technische rapport staat een bijlage met alle koppelingen (API's) die de site zelf gebruikt. De kolom "Openbaar bedoeld?" staat meestal op "te bevestigen": vraag de eigenaar of de webbouwer om dat aan te vullen. Een melding "Koppeling toont mogelijk persoonsgegevens" is een aanwijzing; kijk eerst of de gegevens ook gewoon op de pagina staan voor je ze als lek meldt. De tool bewaart alleen veldnamen en aantallen, nooit de gegevens zelf.
 
-**Herkeuring:** voer dezelfde opdracht later opnieuw uit voor hetzelfde domein. De tool vergelijkt dan automatisch met de vorige keuring in `runs/` en toont wat hersteld, open of nieuw is. Verwijder of verplaats de map `runs/<domein>` dus niet tussen keuring en herkeuring.
+**Herkeuring:** kies in het menu "Herkeuring", of voer dezelfde opdracht later opnieuw uit voor hetzelfde domein. De tool vergelijkt dan automatisch met de vorige keuring in `runs/` en toont wat hersteld, open of nieuw is. Verwijder of verplaats de map `runs/<domein>` dus niet tussen keuring en herkeuring.
 
 ## 5. Uitproberen met de testsite
 
-De map bevat een kleine testsite met bewuste fouten. Open twee terminals in `scantool`.
+De map bevat kleine testsites met bewuste fouten. De makkelijkste weg: menu, keuze **6**. Kies het soort testsite (vereniging, webshop van een slager met afhaling, installateur met offerteaanvragen, restaurant met reservaties) en of je de herstelde versie wilt. Het menu start de testsite, keurt ze en stopt ze daarna weer.
 
-Terminal 1:
+Met de hand kan het ook, met twee terminals in `scantool`. Terminal 1:
 
 ```
 npm run testsite
 ```
 
-Terminal 2:
+(of `npm run testsite:webshop`, `npm run testsite:offerte`, `npm run testsite:reservatie`). Terminal 2:
 
 ```
 npm run keuring -- http://localhost:4321
 ```
 
-Stop daarna de testsite in terminal 1 met Ctrl+C, start de herstelde versie met `npm run testsite:hersteld` en voer in terminal 2 dezelfde keuring opnieuw uit. Je ziet dan een herkeuring.
+Stop daarna de testsite in terminal 1 met Ctrl+C, start de herstelde versie (bv. `npm run testsite:hersteld`, of `node testsite/server.js --type webshop --hersteld`) en voer in terminal 2 dezelfde keuring opnieuw uit. Je ziet dan een herkeuring. In de foutversies faalt telkens één klantreis (de kassa geeft een fout, de offerteknop blijft uitgeschakeld, de reservatieknop leidt naar een foutpagina, het menu is onzichtbaar op gsm).
+
+De testsite telt elke echte inzending. Op http://localhost:4321/test/inzendingen zie je na een keuring dat alles op 0 staat: er werd niets besteld of verstuurd.
 
 De controle op gekende lekken uitproberen zonder Wordfence-sleutel kan met de nepdatabank:
 
@@ -124,6 +219,8 @@ Vergeet die instelling niet weg te halen voor een echte keuring (nieuwe terminal
 
 Pak de nieuwe ZIP uit over de oude map, of naast de oude. Wil je de herkeuringen behouden, kopieer dan de map `runs/` en `data/` naar de nieuwe map. Voer daarna opnieuw `npm install` uit.
 
+Keuringen van een oudere versie werken als vorige keuring voor een herkeuring. De keuze van testcases bestaat pas vanaf deze versie: bij de eerste herkeuring met deze versie krijg je dus het nieuwe voorstel, met klantreizen.
+
 ## Problemen
 
 | Melding | Oplossing |
@@ -132,4 +229,8 @@ Pak de nieuwe ZIP uit over de oude map, of naast de oude. Wil je de herkeuringen
 | `Executable doesn't exist` of iets over een browser | `npx playwright install chromium` opnieuw uitvoeren |
 | PowerShell weigert `npm` ("running scripts is disabled") | eenmalig `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` en bevestigen |
 | De keuring stopt bij een site met een firewall of captcha | `--vertraging 1000` proberen; sommige sites weigeren automatische bezoekers |
-| "lekkendatabank niet geladen" in het rapport | stap 3 uitvoeren |
+| "lekkendatabank niet geladen" in het rapport | stap 3 uitvoeren, of menu keuze 5 |
+| Het menu reageert niet op Ctrl+C | nog eens Ctrl+C, of het venster sluiten; er wordt niets half verstuurd |
+| Sitetype klopt niet | bij het goedkeuren `t` typen en het juiste type kiezen; de keuze wordt bewaard voor die site |
+| Klantreis "niet te beoordelen" | de site toonde een robotcontrole of gebruikt een externe dienst; zie de uitleg in het rapport en test eventueel met de hand |
+| Webshop-klantreis: "het winkelmandje is leeg" | soms voegt een webshop toe op een manier die de tool uit voorzorg blokkeert; het rapport noemt dan het geblokkeerde verzoek. Kijk het met de hand na voor je het als fout meldt |
