@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bouwt de themapagina's (site/<slug>/index.html) uit paginas/inhoud.js.
+// Bouwt de landingspagina('s) (site/<slug>/index.html) uit paginas/inhoud.js.
 // Gebruik: node paginas/bouw.js   (daarna de gewijzigde bestanden in site/ committen)
 'use strict';
 const fs = require('fs');
@@ -10,7 +10,6 @@ const SITE = 'https://websitekeuring.vlaanderen';
 const OUT = path.join(__dirname, '..', 'site');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const tekst = (html) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-const bySlug = Object.fromEntries(paginas.map((p) => [p.slug, p]));
 
 function schema(p, url) {
   const graph = [
@@ -26,7 +25,7 @@ function schema(p, url) {
 
 function pagina(p) {
   const url = `${SITE}/${p.slug}/`;
-  const rel = p.verwant.map((s) => bySlug[s]).map((q) => `<a href="/${q.slug}/"><b>${esc(q.kruimel)}</b><span>${esc(q.kort)}</span></a>`).join('');
+  const rel = p.verwant.map(([href, naam, kort]) => `<a href="${href}"><b>${esc(naam)}</b><span>${esc(kort)}</span></a>`).join('');
   const faq = p.faq?.length ? `<section class="tight"><div class="w"><h2>Vaak gestelde vragen</h2><div class="faq">${p.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${a}</p></details>`).join('')}</div></div></section>` : '';
   return `<!DOCTYPE html>
 <html lang="nl-BE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -55,7 +54,7 @@ function pagina(p) {
 <link rel="stylesheet" href="/css/pagina.css">
 <script type="application/ld+json">${schema(p, url)}</script>
 </head><body>
-<header><div class="w"><a class="logo" href="/"><picture><source srcset="/img/logo-licht.png" media="(prefers-color-scheme: dark)"><img src="/img/logo.png" alt="websitekeuring.vlaanderen" width="225" height="44"></picture></a><nav style="display:flex;gap:20px;flex-wrap:wrap"><a class="small" href="/voorbeeldrapport/">Voorbeeldrapport</a><a class="small" href="/#aanvragen">Rapport aanvragen</a></nav></div></header>
+<header><div class="w"><a class="logo" href="/"><picture><source srcset="/img/logo-licht.png" media="(prefers-color-scheme: dark)"><img src="/img/logo.png" alt="websitekeuring.vlaanderen" width="225" height="44"></picture></a><nav style="display:flex;gap:20px;flex-wrap:wrap"><a class="small" href="/#voorbeeld">Voorbeeldrapport</a><a class="small" href="/#aanvragen">Rapport aanvragen</a></nav></div></header>
 
 <main>
 <div class="w"><p class="crumb"><a href="/">Websitekeuring</a> › ${esc(p.kruimel)}</p></div>
@@ -69,7 +68,6 @@ ${p.intro || ''}
 <b class="big">Gratis</b>
 <p class="note" style="margin-top:6px">tijdens de proefperiode, volledig vrijblijvend</p>
 <ul class="ticks">${(p.zijkant || ['Samenvatting voor u, technisch rapport voor uw webbouwer', 'Rapport binnen 5 werkdagen', 'Geen abonnement, geen verkoop van herstellingen']).map((x) => `<li>${x}</li>`).join('')}</ul>
-<a class="btn" href="/#aanvragen">Vraag uw gratis keuring aan</a>
 </aside>
 </div>
 
@@ -83,7 +81,7 @@ ${faq}
 </div></section>
 
 <section><div class="w">
-<h2>Lees ook</h2>
+<h2>Meer op de startpagina</h2>
 <div class="rel">${rel}</div>
 </div></section>
 </main>
