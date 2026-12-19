@@ -126,8 +126,8 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 </div>
 <div class="rep" aria-label="Voorbeeld van een rapport van één pagina">
 <div class="top"><span>Websitekeuring · samenvatting</span><span>voorbeeld</span></div>
-<div class="score"><div class="ring" style="--v:78"><div><span><b>78</b><small>op 100</small></span></div></div>
-<p><b>Voldoende, met één dringend punt.</b><br>De knop "Offerte aanvragen" in het menu leidt naar een pagina die niet bestaat. Bezoekers vinden uw offerteformulier zo niet.</p></div>
+<div class="score"><div class="ring" style="--v:67"><div><span><b>67</b><small>op 100</small></span></div></div>
+<p><b>Voldoende, met twee dringende punten.</b><br>De knop "Offerte aanvragen" in het menu leidt naar een pagina die niet bestaat. Bezoekers vinden uw offerteformulier zo niet.</p></div>
 <div id="cats"></div>
 <div class="adv"><b>Eerst doen</b>Laat uw webbouwer de link naar het offerteformulier herstellen. Het technische rapport toont de pagina en het tijdstip.</div>
 <p class="tag">Fictief voorbeeld van een installateur met online offertes. <a href="#voorbeeld" style="color:var(--acc-ink)">Bekijk het volledige voorbeeldrapport</a></p>
@@ -235,7 +235,7 @@ const AANVRAAG_EMAIL = 'info@websitekeuring.vlaanderen';
 // Deze sleutel mag publiek staan: hij laat alleen toe om mail naar dat adres te sturen.
 const WEB3FORMS_KEY = 'e1f7f847-6773-49dd-8293-49c9be5fa90d';
 
-const cats=[['Klantervaring',100],['Werking',20],['Veiligheid',86],['Snelheid',85],['Vindbaarheid',100]];
+const cats=[['Klantervaring',65],['Werking',20],['Veiligheid',81],['Snelheid',85],['Vindbaarheid',100]];
 document.getElementById('cats').innerHTML=cats.map(([n,v])=>`<div class="cat"><span>${n}</span><div class="bar"><i class="${v<70?'low':''}" style="width:${v}%"></i></div><span>${v}</span></div>`).join('');
 const checks=[['Klantervaring','Werken knoppen, links en afbeeldingen zoals een bezoeker verwacht?'],['Werking','Openen de belangrijkste pagina’s, formulieren en knoppen zonder fouten?'],['Veiligheid','Zijn de zichtbare beveiligingsinstellingen en het certificaat in orde?'],['Snelheid','Laden de pagina’s snel genoeg, ook op een gsm?'],['Vindbaarheid','Kunnen zoekmachines uw pagina’s goed lezen en tonen?']];
 document.getElementById('checks').innerHTML=checks.map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join('');
