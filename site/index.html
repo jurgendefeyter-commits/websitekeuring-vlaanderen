@@ -104,6 +104,7 @@ ul.ticks li::before{content:"";position:absolute;left:2px;top:.45em;width:12px;h
 .term{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-top:22px;padding:18px 20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:0 12px 12px 0}
 .term b{font-size:clamp(24px,2.6vw,30px);letter-spacing:-.01em;line-height:1.1}.term span{color:var(--mute);font-size:15.5px;max-width:70ch}
 footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
+.more{font-size:15px;color:var(--mute);margin-top:18px;max-width:none}.more a{color:var(--acc-ink)}
 @media(max-width:960px){.hero,.order,.about,.why{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.checks{grid-template-columns:repeat(2,minmax(0,1fr))}.get,.steps{grid-template-columns:1fr}}
 @media(max-width:860px){.dl{grid-template-columns:1fr}}
 @media(max-width:560px){.dl a.doc{grid-template-columns:96px minmax(0,1fr)}.dl img{width:96px;height:96px}.checks{grid-template-columns:1fr}.cat{grid-template-columns:92px minmax(0,1fr) 30px}}
@@ -152,6 +153,7 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <h2>Wat ik nakijk</h2>
 <p>Dezelfde vijf onderdelen staan op uw rapport, elk met een score en een korte uitleg.</p>
 <div class="checks" id="checks"></div>
+<p class="more">Hoe ik test, met voorbeelden van fouten: <a href="/website-laten-testen/">website laten testen</a>.</p>
 </div></section>
 
 <section class="dark" id="wie"><div class="w">
@@ -221,7 +223,7 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 </div></section>
 </main>
 
-<footer><div class="w">Websitekeuring is een onafhankelijk initiatief rond digitale kwaliteitscontrole. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en het rapport geeft geen veiligheidsgarantie. <a href="privacy.html" style="color:inherit">Privacyverklaring</a></div></footer>
+<footer><div class="w">Websitekeuring is een onafhankelijk initiatief rond digitale kwaliteitscontrole. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en het rapport geeft geen veiligheidsgarantie. <a href="/website-laten-testen/" style="color:inherit">Website laten testen</a> · <a href="privacy.html" style="color:inherit">Privacyverklaring</a></div></footer>
 
 <script>{
 // Contactadres, zichtbaar op de pagina.
