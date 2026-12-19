@@ -104,6 +104,8 @@ ul.ticks li::before{content:"";position:absolute;left:2px;top:.45em;width:12px;h
 .term{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-top:22px;padding:18px 20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:0 12px 12px 0}
 .term b{font-size:clamp(24px,2.6vw,30px);letter-spacing:-.01em;line-height:1.1}.term span{color:var(--mute);font-size:15.5px;max-width:70ch}
 footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
+footer nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:14px}footer nav a{color:var(--ink);text-decoration:none}footer nav a:hover{color:var(--acc-ink)}
+.more{font-size:15px;color:var(--mute);margin-top:18px;max-width:none}.more a{color:var(--acc-ink)}
 @media(max-width:960px){.hero,.order,.about,.why{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.checks{grid-template-columns:repeat(2,minmax(0,1fr))}.get,.steps{grid-template-columns:1fr}}
 @media(max-width:860px){.dl{grid-template-columns:1fr}}
 @media(max-width:560px){.dl a.doc{grid-template-columns:96px minmax(0,1fr)}.dl img{width:96px;height:96px}.checks{grid-template-columns:1fr}.cat{grid-template-columns:92px minmax(0,1fr) 30px}}
@@ -146,12 +148,14 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <a class="doc" href="/voorbeeld/voorbeeld-technisch-rapport-webbouwer.pdf" download><img src="/voorbeeld/voorbeeld-rapport.webp" alt="Eerste pagina van het technische voorbeeldrapport" width="150" height="150" loading="lazy"><div><span class="who">Voor de webbouwer</span><h3>Technisch rapport</h3><p>Elke bevinding met pagina, meetwaarde, tijdstip en schermafbeelding, plus de geteste klantprocessen.</p><span class="lnk">Download het technische voorbeeldrapport (PDF, 6 pagina's)</span></div></a>
 </div>
 <div class="term"><b>Binnen 5 werkdagen</b><span>ontvangt u de samenvatting en het technische rapport samen per e-mail, gerekend vanaf de dag dat ik uw aanvraag bevestig.</span></div>
+<p class="more"><a href="/voorbeeldrapport/">Lees hoe u het voorbeeldrapport leest</a>, onderdeel per onderdeel.</p>
 </div></section>
 
 <section style="padding-top:0"><div class="w">
 <h2>Wat ik nakijk</h2>
 <p>Dezelfde vijf onderdelen staan op uw rapport, elk met een score en een korte uitleg.</p>
 <div class="checks" id="checks"></div>
+<p class="more">Meer uitleg per onderwerp: <a href="/website-gebruiksvriendelijkheid/">gebruiksvriendelijkheid</a>, <a href="/website-veiligheid/">veiligheid</a>, <a href="/website-snelheid/">snelheid</a> en <a href="/webshop-laten-testen/">webshops</a>. Of <a href="/website-controleren-op-fouten/">controleer uw website eerst zelf op fouten</a>.</p>
 </div></section>
 
 <section class="dark" id="wie"><div class="w">
@@ -221,7 +225,7 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 </div></section>
 </main>
 
-<footer><div class="w">Websitekeuring is een onafhankelijk initiatief rond digitale kwaliteitscontrole. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en het rapport geeft geen veiligheidsgarantie. <a href="privacy.html" style="color:inherit">Privacyverklaring</a></div></footer>
+<footer><div class="w"><nav aria-label="Meer over de websitekeuring"><a href="/website-laten-testen/">Website laten testen</a><a href="/website-audit/">Website audit</a><a href="/website-scan/">Website scan</a><a href="/website-controleren-op-fouten/">Zelf controleren op fouten</a><a href="/website-veiligheid/">Veiligheid</a><a href="/website-snelheid/">Snelheid</a><a href="/website-gebruiksvriendelijkheid/">Gebruiksvriendelijkheid</a><a href="/websitekeuring-kmo/">Voor kmo's</a><a href="/webshop-laten-testen/">Webshop laten testen</a><a href="/voorbeeldrapport/">Voorbeeldrapport</a></nav>Websitekeuring is een onafhankelijk initiatief rond digitale kwaliteitscontrole. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en het rapport geeft geen veiligheidsgarantie. <a href="privacy.html" style="color:inherit">Privacyverklaring</a></div></footer>
 
 <script>{
 // Contactadres, zichtbaar op de pagina.
