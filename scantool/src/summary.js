@@ -213,7 +213,7 @@ ${acts.map((a) => { const [t, fg, bg] = URG[a.prioriteit]; return `<tr><td><span
 <li>Een eigen login per medewerker, geen gedeelde.</li></ul></div></div>
 
 <div class="foot">${sc.partial.size ? '* Deels beoordeeld: niet alle tests in deze categorie konden uitgevoerd worden. ' : ''}${okTests}/${judged} geteste klantprocessen werkten.
-De score is een richtwaarde op basis van de gevonden meldingen en hun ernst; voor Veiligheid telt het zwakste van de vijf onderdelen, en een aanwijzing telt voor de helft. Een waarschuwing is geen bewijs van een beveiligingslek; de keuring meldt alleen wat binnen de afgesproken controles zichtbaar was en geeft geen veiligheidsgarantie. Details staan in het technische rapport.</div>
+De score is een richtwaarde op basis van de gevonden meldingen en hun ernst; voor Veiligheid telt het zwakste van de vijf onderdelen, en een aanwijzing telt voor de helft. Een waarschuwing is geen bewijs van een beveiligingslek; de keuring meldt alleen wat binnen de afgesproken controles zichtbaar was. Ze is informatief, gebeurde met uw toestemming en geeft geen garantie dat de site veilig of foutloos is. Beslissingen op basis van dit rapport neemt u zelf; Websitekeuring is daarvoor niet aansprakelijk. Details staan in het technische rapport.</div>
 </div></body></html>` };
 }
 
