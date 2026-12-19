@@ -1,12 +1,18 @@
 {
   "name": "websitekeuring-demo",
   "version": "1.0.0",
-  "description": "Websitekeuring demo: scan, testcases, Playwright-tests en rapport met herkeuring",
+  "description": "Websitekeuring: scan, sitetype, klantreizen als testcases, Playwright-tests en rapport met herkeuring",
   "scripts": {
+    "start": "node src/menu.js",
+    "menu": "node src/menu.js",
     "keuring": "node src/keuring.js",
     "testsite": "node testsite/server.js",
     "testsite:hersteld": "node testsite/server.js --hersteld",
-    "lekken-bijwerken": "node src/lekken.js"
+    "testsite:webshop": "node testsite/server.js --type webshop",
+    "testsite:offerte": "node testsite/server.js --type offerte",
+    "testsite:reservatie": "node testsite/server.js --type reservatie",
+    "lekken-bijwerken": "node src/lekken.js",
+    "zelftest": "node --test \"tests-unit/*.test.js\""
   },
   "keywords": [],
   "author": "",

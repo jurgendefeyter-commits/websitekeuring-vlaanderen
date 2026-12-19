@@ -1,8 +1,11 @@
 // Stap 2: testcases automatisch afleiden uit de scan.
-// Elke case krijgt een type, prioriteit en een uitleg. De drie belangrijkste
-// automatiseerbare cases worden gemarkeerd om met Playwright te draaien.
+// Elke case krijgt een type, prioriteit, een uitleg en een vaste sleutel (voor de herkeuring).
+// Voorstel: de drie belangrijkste basiscases plus de klantreizen voor het sitetype.
+// Daarna kan de keurder in de terminal aan- of uitvinken en eigen cases toevoegen (goedkeuren.js).
+const { klantreizen } = require('./klantreizen');
+const { sitetype } = require('./sitetype');
 
-const AUTOMATABLE = ['menu', 'formulier-validatie', 'zoeken', 'contactgegevens'];
+const AUTOMATABLE = ['menu', 'formulier-validatie', 'zoeken', 'contactgegevens', 'klantreis', 'eigen-tekst', 'eigen-pagina'];
 const PRIO = { hoog: 3, middel: 2, laag: 1 };
 const STOP = new Set('de het een en van in op te voor met dat die is zijn aan bij als ook over meer onze ons uw wij welkom home contact pagina'.split(' '));
 
@@ -25,8 +28,10 @@ function searchTerm(scan) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || 'info';
 }
 
-function identify(scan) {
+function identify(scan, st = sitetype(scan)) {
   const cases = []; const add = (c) => cases.push({ id: `TC${String(cases.length + 1).padStart(2, '0')}`, ...c });
+  const rel = (u) => (u && u.startsWith(scan.origin) ? u.slice(scan.origin.length) || '/' : u || '');
+  let zoekForm = null;
   const okPages = scan.pages.filter((p) => p.status && p.status < 400);
   const home = okPages[0] || scan.pages[0];
 
@@ -56,6 +61,7 @@ function identify(scan) {
         titel: `${kind === 'contact' ? 'Contactformulier' : 'Formulier'} komt echt aan bij de eigenaar`,
         waarom: 'Vereist afspraken met de eigenaar (testadres of testmodus) omdat er echt een bericht verstuurd wordt.', data: { selector } });
     } else if (kind === 'zoeken') {
+      if (!zoekForm) zoekForm = { pagina: p.url, selector };
       if (!cases.some((c) => c.type === 'zoeken')) add({ type: 'zoeken', prioriteit: 'middel', pagina: p.url,
         titel: 'Zoekfunctie geeft een resultatenpagina', waarom: 'Bezoekers die zoeken en een fout krijgen, haken af.',
         data: { selector, term: searchTerm(scan), field: f.fields[0]?.name } });
@@ -76,13 +82,21 @@ function identify(scan) {
   add({ type: 'contactgegevens', prioriteit: contactPage ? 'middel' : 'hoog', pagina: (contactPage || home)?.url,
     titel: homeHas || !contactPage ? 'Telefoon of e-mailadres staat op de startpagina' : 'Telefoon of e-mailadres is te vinden op de site', waarom: 'Een klant die niet verder raakt, moet u kunnen bereiken.', data: {} });
 
-  // Kies de 3 te automatiseren cases: hoogste prioriteit, verschillende types.
+  // Voorstel: de 3 belangrijkste basiscases (hoogste prioriteit, verschillende types) ...
   const pick = []; const types = new Set();
   for (const c of [...cases].filter((c) => c.automatiseerbaar !== false && AUTOMATABLE.includes(c.type)).sort((a, b) => PRIO[b.prioriteit] - PRIO[a.prioriteit])) {
     if (pick.length < 3 && !types.has(c.type)) { pick.push(c); types.add(c.type); }
   }
-  for (const c of cases) { c.automatiseerbaar = c.automatiseerbaar !== false && AUTOMATABLE.includes(c.type); c.geautomatiseerd = pick.includes(c); }
+  // ... plus de klantreizen voor het sitetype.
+  const reizen = klantreizen(scan, st, { zoekForm });
+  // De algemene mandjescase vervalt als een webshop-klantreis dat al doet.
+  if (reizen.some((r) => r.reis === 'webshop-bestellen' && r.automatiseerbaar !== false)) cases.splice(0, cases.length, ...cases.filter((c) => c.type !== 'bestelproces'));
+  for (const r of reizen) { add(r); if (r.automatiseerbaar !== false) pick.push(cases[cases.length - 1]); }
+  for (const c of cases) {
+    c.automatiseerbaar = c.automatiseerbaar !== false && AUTOMATABLE.includes(c.type); c.geautomatiseerd = c.automatiseerbaar && pick.includes(c);
+    if (!c.sleutel) c.sleutel = `${c.type}|${rel(c.pagina)}`;
+  }
   return cases;
 }
 
-module.exports = { identify };
+module.exports = { identify, AUTOMATABLE };

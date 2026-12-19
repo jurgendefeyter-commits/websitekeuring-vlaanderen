@@ -7,6 +7,16 @@ const IMPACT = {
   'formulier-validatie': 'Het formulier laat lege inzendingen door. U kunt lege of onvolledige aanvragen ontvangen, of de inzending loopt fout.',
   zoeken: 'De zoekfunctie geeft geen bruikbaar resultaat. Bezoekers die iets zoeken, vinden niets.',
   contactgegevens: 'Bezoekers vinden op de startpagina geen telefoonnummer of e-mailadres.',
+  'eigen-tekst': 'Een pagina die u belangrijk vindt, toont niet wat ze hoort te tonen.',
+  'eigen-pagina': 'Een pagina die u belangrijk vindt, werkt niet.',
+};
+const IMPACT_REIS = {
+  'webshop-zoeken': 'Een klant die in de webshop een product zoekt, vindt het niet.',
+  'webshop-bestellen': 'Een klant raakt in de webshop niet tot aan de kassa. Dat kost rechtstreeks verkoop.',
+  reservatie: 'Een klant die wil reserveren, raakt niet tot aan het bevestigen van de reservatie.',
+  offerte: 'Een klant die een offerte wil aanvragen, kan het aanvraagformulier niet volledig invullen.',
+  contact: 'Een bezoeker vindt via het menu niet hoe hij of zij u kan bereiken.',
+  'gsm-menu': 'Op een gsm werkt het menu niet goed. Meer dan de helft van de bezoekers gebruikt een gsm.',
 };
 
 const strip = (s) => String(s || '').replace(/\u001b\[[0-9;]*m/g, '');
@@ -138,8 +148,8 @@ function buildFindings(scan, cases, tests, runDir) {
   }
   for (const t of tests.filter((t) => t.status !== 'passed' && t.status !== 'skipped')) {
     const c = cases.find((c) => c.id === t.id) || {};
-    add({ key: `test|${c.type}|${rel(c.pagina, o)}`, prioriteit: c.prioriteit === 'hoog' ? 'hoog' : 'middel', categorie: 'Klantproces',
-      klant: IMPACT[c.type] || `Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
+    add({ key: `test|${c.sleutel || `${c.type}|${rel(c.pagina, o)}`}`, prioriteit: c.prioriteit === 'hoog' ? 'hoog' : 'middel', categorie: 'Klantproces',
+      klant: (c.type === 'klantreis' ? IMPACT_REIS[c.reis] : IMPACT[c.type]) || `Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
       screenshot: t.screenshot ? path.relative(runDir, t.screenshot) : null });
   }
   // Dubbele sleutels samenvoegen

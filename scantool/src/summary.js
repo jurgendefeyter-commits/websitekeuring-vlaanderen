@@ -71,6 +71,12 @@ function rule(f, platform) {
   if (k.startsWith('test|formulier-validatie')) return { cat: 'klant', groep: k, probleem: 'Het formulier controleert niet of verplichte velden ingevuld zijn.', advies: 'Verplichte velden laten controleren voor het versturen, met een duidelijke foutmelding.', wie: 'Webbouwer' };
   if (k.startsWith('test|menu')) return { cat: 'werking', groep: k, probleem: 'Niet alle menu-items werken.', advies: 'Kapotte menu-items herstellen of uit het menu halen.', wie: 'Webbouwer' };
   if (k.startsWith('test|zoeken')) return { cat: 'werking', groep: k, probleem: 'De zoekfunctie geeft geen resultaat.', advies: 'Zoekfunctie nakijken en testen met enkele gangbare zoekwoorden.', wie: 'Webbouwer' };
+  if (k.startsWith('test|klantreis|webshop')) return { cat: 'klant', groep: k, probleem: k.includes('zoeken') ? 'Wie in de webshop een product zoekt, vindt het niet.' : 'Klanten raken in de webshop niet tot aan de kassa.', advies: k.includes('zoeken') ? 'De zoekfunctie van de webshop laten nakijken, ook op productnamen.' : 'De weg van productpagina over mandje naar kassa zelf doorlopen en laten herstellen waar hij vastloopt.', wie: 'Webbouwer' };
+  if (k.startsWith('test|klantreis|reservatie')) return { cat: 'klant', groep: k, probleem: 'Klanten raken niet vlot tot aan het bevestigen van een reservatie.', advies: 'Een duidelijke knop "Reserveren" op de startpagina en het reservatieformulier laten nakijken.', wie: 'Webbouwer of de reservatiedienst' };
+  if (k.startsWith('test|klantreis|offerte')) return { cat: 'klant', groep: k, probleem: 'Het offerteformulier is niet volledig in te vullen.', advies: 'Het offerteformulier zelf eens invullen en laten herstellen wat vastloopt.', wie: 'Webbouwer' };
+  if (k.startsWith('test|klantreis|contact')) return { cat: 'klant', groep: k, probleem: 'Via het menu vinden bezoekers niet hoe ze u bereiken.', advies: 'Een menu-item Contact met telefoon, e-mail of formulier.', wie: 'Webbouwer of wie de inhoud beheert' };
+  if (k.startsWith('test|klantreis|gsm-menu')) return { cat: 'werking', groep: k, probleem: 'Het menu werkt niet goed op een gsm.', advies: 'Het menu op een smartphone laten testen en herstellen.', wie: 'Webbouwer' };
+  if (k.startsWith('test|eigen-')) return { cat: 'werking', groep: k, probleem: f.klant, advies: 'De pagina laten nakijken.', wie: 'Webbouwer of wie de inhoud beheert' };
   if (k.startsWith('test|contactgegevens')) return { cat: 'klant', groep: k, probleem: 'Op de startpagina staan geen telefoon of e-mailadres.', advies: 'Telefoonnummer en e-mailadres zichtbaar maken in de kop of voettekst.', wie: 'Wie de teksten van de site beheert' };
   if (k.startsWith('pagina-fout')) return { cat: 'werking', groep: 'pagina-fout', probleem: 'Sommige pagina\'s tonen een serverfout.', advies: 'De oorzaak in de serverlogboeken opzoeken en herstellen.', wie: 'Webbouwer, samen met de hostingpartij' };
   if (k.startsWith('link|')) return { cat: 'werking', groep: 'link', probleem: 'Er zijn links die naar een foutpagina leiden.', advies: 'Links aanpassen, de pagina of het document terugplaatsen, of een doorverwijzing instellen.', wie: 'Webbouwer of wie de inhoud beheert' };
@@ -141,7 +147,9 @@ function renderSummary({ scan, findings, tests, cases, previousScores }) {
   const delta = previousScores ? sc.total - previousScores.total : null;
   const okTests = tests.filter((t) => t.status === 'passed').length; const judged = tests.filter((t) => t.status !== 'skipped').length;
   const good = [];
-  for (const t of tests.filter((t) => t.status === 'passed')) { const c = cases.find((c) => c.id === t.id); if (c) good.push(c.titel); }
+  // Geslaagde klantreizen eerst: die zeggen de zaakvoerder het meest.
+  const passedCases = tests.filter((t) => t.status === 'passed').map((t) => cases.find((c) => c.id === t.id)).filter(Boolean);
+  for (const c of [...passedCases.filter((c) => c.klantreis), ...passedCases.filter((c) => !c.klantreis)]) good.push(c.goed || c.titel);
   if (!findings.some((f) => f.key.startsWith('pagina-fout'))) good.push('Alle pagina\'s zijn bereikbaar');
   if (scan.httpsRedirect?.ok) good.push('Bezoekers worden naar de beveiligde versie (https) gestuurd');
   if (!findings.some((f) => f.key.startsWith('mixed|'))) good.push('Geen onbeveiligde onderdelen op de pagina\'s');
@@ -175,7 +183,7 @@ img.logo{height:30px;width:auto;display:block;margin-bottom:8px}.foot{margin-top
 @media print{body{background:#fff}.page{margin:0}}
 </style></head><body><div class="page">
 <div class="top"><div><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Samenvatting</div><h1>${esc(host)}</h1></div>
-<div class="meta">Keuring van ${esc(date)}<br>${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} pagina's · ${judged} klantprocessen getest</div></div>
+<div class="meta">Keuring van ${esc(date)}<br>${scan.sitetype ? `${esc(scan.sitetype.naam)} · ` : ''}${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} pagina's · ${judged} klantprocessen getest</div></div>
 
 <div class="hero"><div class="ring"><svg width="104" height="104" viewBox="0 0 104 104"><circle cx="52" cy="52" r="${R}" fill="none" stroke="#eef1f5" stroke-width="11"/>
 <circle cx="52" cy="52" r="${R}" fill="none" stroke="${L.c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(C * sc.total / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 52 52)"/></svg>

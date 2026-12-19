@@ -1,19 +1,29 @@
 // Stap 3: de automatisch gekozen testcases uitvoeren met Playwright.
-// Veiligheid: elk verzoek dat geen GET is, wordt geblokkeerd. Er wordt nooit iets echt verstuurd.
+// Veiligheid (src/veiligheid.js): elk verzoek dat geen GET is, wordt geblokkeerd. Er wordt nooit iets echt
+// besteld, betaald of verstuurd. Enige uitzondering: een webshop-klantreis mag één product in het mandje leggen.
 const { test, expect, request } = require('@playwright/test');
 const fs = require('fs');
+const reis = require('./klantreizen');
 
 const file = process.env.KEURING_CASES;
 const cases = file ? JSON.parse(fs.readFileSync(file, 'utf8')).filter((c) => c.geautomatiseerd) : [];
 
-test.beforeEach(async ({ page }) => {
-  await page.route('**/*', (r) => (['GET', 'HEAD'].includes(r.request().method()) ? r.continue() : r.abort()));
-});
-
 for (const c of cases) {
-  test(`${c.id} ${c.titel}`, async ({ page }) => {
+  test(`${c.id} ${c.titel}`, async ({ page, browser, userAgent }) => {
     test.info().annotations.push({ type: 'case', description: c.id });
+    const log = await reis.bewaak(page, { mandje: !!c.data?.mandje });
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+
+    if (c.type === 'klantreis') {
+      if (c.reis === 'webshop-zoeken') await reis.webshopZoeken(page, c);
+      if (c.reis === 'webshop-bestellen') await reis.webshopBestellen(page, c, log);
+      if (c.reis === 'reservatie' || c.reis === 'offerte') await reis.formulierReis(page, c, c.reis);
+      if (c.reis === 'contact') await reis.contact(page, c);
+      if (c.reis === 'gsm-menu') await reis.gsmMenu(browser, c, userAgent);
+      if (log.geblokkeerd.length) test.info().annotations.push({ type: 'geblokkeerd', description: log.geblokkeerd.slice(0, 5).join(' | ') });
+      return;
+    }
+    if (c.type === 'eigen-tekst' || c.type === 'eigen-pagina') return reis.eigen(page, c);
 
     if (c.type === 'menu') {
       for (const l of c.data.links) {

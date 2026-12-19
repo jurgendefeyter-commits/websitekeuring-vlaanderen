@@ -2,18 +2,31 @@
 const http = require('http');
 const FIXED = process.env.FIXED === '1' || process.argv.includes('--hersteld');
 const PORT = Number(process.env.PORT || 4321);
+// --type webshop | offerte | reservatie voegt een klantreis toe (voor de klantreis-testcases).
+const ti = process.argv.indexOf('--type'); const TYPE = process.env.TYPE || (ti > 0 ? process.argv[ti + 1] : '');
 
-const nav = `<nav><a href="/">Home</a> <a href="/over-ons">Over ons</a> <a href="/agenda">Agenda</a>
-<a href="/contact">Contact</a> ${FIXED ? '' : '<a href="/nieuws">Nieuws</a>'}</nav>
+const extraNav = { webshop: '<a href="/winkel/">Winkel</a> <a href="/winkelmand/">Winkelmandje</a>', offerte: '<a href="/offerte/">Offerte</a>', reservatie: '<a href="/reserveren/">Reserveren</a>' }[TYPE] || '';
+const nav = `${FIXED ? '<button class="menu-toggle" aria-expanded="false" onclick="var n=document.querySelector(\'nav\');n.classList.toggle(\'open\');this.setAttribute(\'aria-expanded\',n.classList.contains(\'open\'))">Menu</button>' : ''}<nav><a href="/">Home</a> <a href="/over-ons">Over ons</a> <a href="/agenda">Agenda</a>
+<a href="/contact">Contact</a> ${extraNav} ${FIXED ? '' : '<a href="/nieuws">Nieuws</a>'}</nav>
 <form action="/zoeken" method="get" role="search"><input type="search" name="q" placeholder="Zoeken"><button>Zoek</button></form>`;
-const page = (title, body) => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>${title}</title></head>
-<body>${FIXED ? '<script src="/js/agenda.js"></script>' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script><script src=\"/js/app.js\"></script><script src=\"/wp-content/plugins/demo-formulier/demo.js?ver=1.2.0\"></script>"}${nav}<main><h1>${title}</h1>${body}</main><footer>info@testsite.local · 09 123 45 67</footer></body></html>`;
+// Op een gsm: de foutversie verbergt het menu zonder menuknop; de herstelde versie heeft een menuknop.
+const gsmCss = FIXED ? '<style>.menu-toggle{display:none}@media (max-width:600px){.menu-toggle{display:block}nav{display:none}nav.open{display:block}}</style>' : '<style>@media (max-width:600px){nav{display:none}}</style>';
+const page = (title, body, bodyClass = '') => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${gsmCss}</head>
+<body class="${bodyClass}">${FIXED ? '<script src="/js/agenda.js"></script>' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script><script src=\"/js/app.js\"></script><script src=\"/wp-content/plugins/demo-formulier/demo.js?ver=1.2.0\"></script>"}${TYPE === 'webshop' ? '<script src="/wp-content/plugins/woocommerce/assets/js/frontend/add-to-cart.min.js?ver=9.4.0"></script>' : ''}${nav}<main><h1>${title}</h1>${body}</main><footer>info@testsite.local · 09 123 45 67</footer></body></html>`;
+
+// Klantreizen. Elke echte inzending (bestelling, offerte, reservatie) wordt geteld: de keuring moet die op 0 laten.
+const PRODUCTEN = { rundsgehakt: { id: 12, naam: 'Rundsgehakt per kilo', prijs: '€ 12,50' }, kippenfilet: { id: 13, naam: 'Kippenfilet per kilo', prijs: '€ 14,90' } };
+const inzendingen = { bestellingen: 0, offertes: 0, reservaties: 0, formulieren: 0 };
+const homeExtra = { webshop: '<p>Bestel online en kom afhalen in de winkel. <a class="button" href="/winkel/">Naar de winkel</a></p>',
+  offerte: '<p><a class="button" href="/offerte/">Vraag een vrijblijvende offerte</a></p>',
+  reservatie: `<p><a class="button" href="${FIXED ? '/reserveren/' : '/reservatie'}">Reserveer een tafel</a></p>` }[TYPE] || '';
+const mandjeVan = (req) => ((req.headers.cookie || '').match(/mandje=([\d,]+)/)?.[1] || '').split(',').filter(Boolean);
 
 const events = ['Kerstconcert', 'Nieuwjaarsreceptie', 'Lenteconcert'];
 const routes = {
   '/': () => page('Welkom bij de testvereniging', `${FIXED ? '' : '<!-- wachtwoord: test1234 -->'}<p>Wij spelen muziek.</p>
     <img src="/img/logo.png" alt="logo"> ${FIXED ? '' : '<img src="/img/groepsfoto.jpg" alt="groepsfoto">'}
-    <p><a href="/agenda">Bekijk de agenda</a></p>`),
+    <p><a href="/agenda">Bekijk de agenda</a></p>${homeExtra}`),
   '/over-ons': () => page('Over ons', `<p>Opgericht in 1900.</p><p><a href="/bestuur">Ons bestuur</a></p>
     ${FIXED ? '' : '<p><a href="/oude-pagina">Geschiedenis</a></p>'}`),
   '/bestuur': () => page('Bestuur', '<p>Voorzitter, secretaris, penningmeester.</p>'),
@@ -29,10 +42,36 @@ const routes = {
     <label>Bericht <textarea name="bericht" ${FIXED ? 'required' : ''}></textarea></label>
     <button type="submit">Verstuur</button></form>`),
   '/zoeken': (u) => { const q = (u.searchParams.get('q') || '').toLowerCase();
-    const hits = events.filter(e => e.toLowerCase().includes(q));
-    return page('Zoekresultaten', hits.length ? `<ul class="results">${hits.map(h => `<li>${h}</li>`).join('')}</ul>` : '<p>Geen resultaten</p>'); },
+    const hits = events.filter(e => e.toLowerCase().includes(q)).map((e) => `<li>${e}</li>`);
+    if (TYPE === 'webshop') for (const [k, p] of Object.entries(PRODUCTEN)) if (q && p.naam.toLowerCase().includes(q)) hits.push(`<li><a href="/product/${k}/">${p.naam}</a></li>`);
+    return page('Zoekresultaten', hits.length ? `<ul class="results">${hits.join('')}</ul>` : '<p>Geen resultaten</p>'); },
   '/verzend': () => FIXED ? page('Bedankt', '<p>Uw bericht is verzonden.</p>') : null, // kapot: 500
 };
+if (TYPE === 'webshop') Object.assign(routes, {
+  '/winkel/': () => page('Winkel', `<ul class="products">${Object.entries(PRODUCTEN).map(([k, p]) => `<li><a href="/product/${k}/">${p.naam}</a> ${p.prijs}</li>`).join('')}</ul>`, 'woocommerce archive'),
+  '/winkelmand/': (u, req) => { const m = mandjeVan(req); const items = Object.values(PRODUCTEN).filter((p) => m.includes(String(p.id)));
+    return page('Winkelmandje', items.length ? `<table class="shop_table">${items.map((p) => `<tr><td>${p.naam}</td><td>${p.prijs}</td></tr>`).join('')}</table><p><a class="checkout-button button" href="/afrekenen/">Doorgaan naar afrekenen</a></p>` : '<p>Uw winkelmandje is leeg.</p>', 'woocommerce woocommerce-cart'); },
+  // Foutversie: de kassa geeft een serverfout. Herstelde versie: kassa met afhaling en knop "Bestelling plaatsen".
+  '/afrekenen/': () => FIXED ? page('Afrekenen', `<form name="checkout" method="post" class="checkout" action="/afrekenen/">
+    <label>Voornaam <input name="billing_first_name" required></label><label>E-mail <input type="email" name="billing_email" required></label>
+    <fieldset><label><input type="radio" name="shipping_method" value="local_pickup" checked> Afhalen in de winkel</label><label><input type="radio" name="shipping_method" value="flat_rate"> Levering</label></fieldset>
+    <fieldset><label><input type="radio" name="payment_method" value="bancontact" checked> Bancontact</label></fieldset>
+    <button type="submit" id="place_order" name="woocommerce_checkout_place_order">Bestelling plaatsen</button></form>`, 'woocommerce woocommerce-checkout') : null,
+});
+for (const [k, p] of Object.entries(PRODUCTEN)) routes[`/product/${k}/`] = () => page(p.naam, `<p class="price">${p.prijs}</p>
+  <form class="cart" action="/product/${k}/" method="post" enctype="application/x-www-form-urlencoded"><input type="number" name="quantity" value="1" min="1">
+  <button type="submit" name="add-to-cart" value="${p.id}" class="single_add_to_cart_button button">In winkelmandje</button></form>`, 'woocommerce single-product');
+if (TYPE === 'offerte') routes['/offerte/'] = () => page('Offerte aanvragen', `<p>Vraag vrijblijvend een prijs voor uw verwarmingsinstallatie.</p>
+  <form id="offerte" action="/offerte-verzend" method="post"><label>Naam <input name="naam" required></label><label>E-mail <input type="email" name="email" required></label>
+  <label>Telefoon <input type="tel" name="telefoon" required></label><label>Postcode <input name="postcode" required pattern="\\d{4}"></label>
+  <label>Soort werk <select name="soort" required><option value="">Kies</option><option value="ketel">Nieuwe ketel</option><option value="onderhoud">Onderhoud</option></select></label>
+  <label>Uw vraag <textarea name="vraag" required></textarea></label><label><input type="checkbox" name="privacy" required> Ik ga akkoord met de privacyverklaring</label>
+  <button type="submit" ${FIXED ? '' : 'disabled'}>Offerte aanvragen</button></form>`);
+if (TYPE === 'reservatie') routes['/reserveren/'] = () => page('Reserveren', `<form id="reservatie" action="/reservatie-verzend" method="post">
+  <label>Datum <input type="date" name="datum" required></label><label>Uur <select name="uur" required><option value="">Kies</option><option>18:00</option><option>19:30</option></select></label>
+  <label>Aantal personen <input type="number" name="personen" min="1" max="12" required></label><label>Naam <input name="naam" required></label>
+  <label>E-mail <input type="email" name="email" required></label><label>Telefoon <input type="tel" name="telefoon"></label>
+  <button type="submit">Reservering bevestigen</button></form>`);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
 http.createServer((req, res) => {
@@ -73,10 +112,27 @@ var kaart = document.createElement('script'); kaart.src = 'https://maps.googleap
     if (u.pathname === '/.htpasswd') return send(200, 'beheer:$apr1$xyz12345$abcdefghijklmnopqrstuv\n', 'text/plain');
     if (u.pathname === '/phpinfo.php') return send(200, '<html><body><h1>PHP Version 7.4.33</h1><table><tr><td class="e">disable_functions</td><td class="v">no value</td><td class="v">no value</td></tr><tr><td class="e">User/Group </td><td class="v">root(0)/0</td></tr></table></body></html>');
   }
+  if (u.pathname === '/test/inzendingen') return send(200, JSON.stringify(inzendingen), 'application/json');
+  if (u.pathname === '/wp-content/plugins/woocommerce/assets/js/frontend/add-to-cart.min.js') return send(200, '/* demo */', 'application/javascript');
+  if (req.method === 'POST') {
+    let body = ''; req.on('data', (d) => { body += d; });
+    return req.on('end', () => {
+      const add = body.match(/add-to-cart=(\d+)/);
+      if (add && u.pathname.startsWith('/product/')) { // in het mandje leggen: geen bestelling
+        const m = [...new Set([...mandjeVan(req), add[1]])].join(',');
+        return send(302, '', 'text/plain', { Location: '/winkelmand/', 'Set-Cookie': `mandje=${m}; Path=/` });
+      }
+      if (u.pathname === '/afrekenen/') { inzendingen.bestellingen++; console.log('!!! BESTELLING GEPLAATST (dit mag een keuring nooit doen)'); }
+      else if (u.pathname === '/offerte-verzend') inzendingen.offertes++;
+      else if (u.pathname === '/reservatie-verzend') inzendingen.reservaties++;
+      else inzendingen.formulieren++;
+      if (u.pathname === '/verzend' && !FIXED) return send(500, 'Internal Server Error', 'text/plain');
+      return send(200, page('Bedankt', '<p>Ontvangen.</p>'));
+    });
+  }
   const r = routes[u.pathname];
-  if (req.method === 'POST' && u.pathname === '/verzend' && !FIXED) return send(500, 'Internal Server Error', 'text/plain');
   if (!r) return send(404, page('Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));
-  const body = r(u);
+  const body = r(u, req);
   const delay = (!FIXED && u.pathname === '/over-ons') ? 3500 : 0; // trage pagina
   setTimeout(() => send(body ? 200 : 500, body || 'Error'), delay);
-}).listen(PORT, () => console.log(`Testsite ${FIXED ? '(hersteld)' : '(met fouten)'} op http://localhost:${PORT}`));
+}).listen(PORT, () => console.log(`Testsite${TYPE ? ` ${TYPE}` : ''} ${FIXED ? '(hersteld)' : '(met fouten)'} op http://localhost:${PORT}`));
