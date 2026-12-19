@@ -1,17 +1,17 @@
 // Lokale testsite met bewuste fouten. FIXED=1 start de "herstelde" versie.
 const http = require('http');
-const FIXED = process.env.FIXED === '1';
+const FIXED = process.env.FIXED === '1' || process.argv.includes('--hersteld');
 const PORT = Number(process.env.PORT || 4321);
 
 const nav = `<nav><a href="/">Home</a> <a href="/over-ons">Over ons</a> <a href="/agenda">Agenda</a>
 <a href="/contact">Contact</a> ${FIXED ? '' : '<a href="/nieuws">Nieuws</a>'}</nav>
 <form action="/zoeken" method="get" role="search"><input type="search" name="q" placeholder="Zoeken"><button>Zoek</button></form>`;
 const page = (title, body) => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>${title}</title></head>
-<body>${FIXED ? '' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script>"}${nav}<main><h1>${title}</h1>${body}</main><footer>info@testsite.local · 09 123 45 67</footer></body></html>`;
+<body>${FIXED ? '' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script><script src=\"/js/app.js\"></script><script src=\"/wp-content/plugins/demo-formulier/demo.js?ver=1.2.0\"></script>"}${nav}<main><h1>${title}</h1>${body}</main><footer>info@testsite.local · 09 123 45 67</footer></body></html>`;
 
 const events = ['Kerstconcert', 'Nieuwjaarsreceptie', 'Lenteconcert'];
 const routes = {
-  '/': () => page('Welkom bij de testvereniging', `<p>Wij spelen muziek.</p>
+  '/': () => page('Welkom bij de testvereniging', `${FIXED ? '' : '<!-- wachtwoord: test1234 -->'}<p>Wij spelen muziek.</p>
     <img src="/img/logo.png" alt="logo"> ${FIXED ? '' : '<img src="/img/groepsfoto.jpg" alt="groepsfoto">'}
     <p><a href="/agenda">Bekijk de agenda</a></p>`),
   '/over-ons': () => page('Over ons', `<p>Opgericht in 1900.</p><p><a href="/bestuur">Ons bestuur</a></p>
@@ -19,7 +19,10 @@ const routes = {
   '/bestuur': () => page('Bestuur', '<p>Voorzitter, secretaris, penningmeester.</p>'),
   '/agenda': () => page('Agenda', `<ul>${events.map(e => `<li>${e}</li>`).join('')}</ul>
     ${FIXED ? '' : '<script>window.agendaWidget.render()</script>'}`),
-  '/nieuws': () => page('Nieuws', '<p>Laatste nieuws.</p>'),
+  '/nieuws': () => page('Nieuws', '<p>Laatste nieuws.</p><p><a href="/leden">Ledenzone</a></p>'),
+  // Inlogformulier dat het wachtwoord via de adresbalk naar een ander domein stuurt (alleen in de foutversie).
+  '/leden': () => page('Ledenzone', FIXED ? '<p>Inloggen kan via de beheerder.</p>' : `<form action="https://leden.example.org/inloggen" method="get">
+    <label>Gebruiker <input name="gebruiker"></label><label>Wachtwoord <input type="password" name="wachtwoord"></label><button>Inloggen</button></form>`),
   '/contact': () => page('Contact', `<form id="contact" action="/verzend" method="post" ${FIXED ? '' : 'novalidate'}>
     <label>Naam <input name="naam" ${FIXED ? 'required' : ''}></label>
     <label>E-mail <input type="email" name="email" ${FIXED ? 'required' : ''}></label>
@@ -46,6 +49,18 @@ http.createServer((req, res) => {
   if (!FIXED && u.pathname === '/.env') return send(200, 'APP_ENV=production\nDB_PASSWORD=geheim\n', 'text/plain');
   if (!FIXED && u.pathname === '/files/') return send(200, '<html><head><title>Index of /files</title></head><body><h1>Index of /files</h1><a href="offerte.pdf">offerte.pdf</a></body></html>');
   if (u.pathname === '/img/logo.png') return send(200, png, 'image/png');
+  if (!FIXED) {
+    // Bewuste securityfouten voor de passieve controles. De nepsleutel wordt pas hier samengesteld,
+    // zodat er geen sleutelvormige tekst in de repo staat.
+    const nepSleutel = ['sk', 'live', 'TEST0000000000000000000000'].join('_');
+    if (u.pathname === '/js/app.js') return send(200, `var dbPassword = "Geheim123!"; var stripe = "${nepSleutel}";
+fetch('/api/reviews.json').then((r) => r.json()).then((d) => { window.reviews = d; });`, 'application/javascript');
+    if (u.pathname === '/api/reviews.json') return send(200, JSON.stringify([{ naam: 'Jan', email: 'jan@voorbeeld.be', tekst: 'Top' }, { naam: 'An', email: 'an@voorbeeld.be', tekst: 'Goed' }]), 'application/json');
+    if (u.pathname === '/wp-content/plugins/demo-formulier/demo.js') return send(200, '/* demo */', 'application/javascript');
+    if (u.pathname === '/wp-content/plugins/demo-formulier/readme.txt') return send(200, '=== Demo formulier ===\nStable tag: 1.2.0\n', 'text/plain');
+    if (u.pathname === '/.htpasswd') return send(200, 'beheer:$apr1$xyz12345$abcdefghijklmnopqrstuv\n', 'text/plain');
+    if (u.pathname === '/phpinfo.php') return send(200, '<html><body><h1>PHP Version 7.4.33</h1><table><tr><td class="e">disable_functions</td><td class="v">no value</td><td class="v">no value</td></tr><tr><td class="e">User/Group </td><td class="v">root(0)/0</td></tr></table></body></html>');
+  }
   const r = routes[u.pathname];
   if (req.method === 'POST' && u.pathname === '/verzend' && !FIXED) return send(500, 'Internal Server Error', 'text/plain');
   if (!r) return send(404, page('Niet gevonden', '<p>Deze pagina bestaat niet.</p>'));

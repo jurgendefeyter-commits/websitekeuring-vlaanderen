@@ -116,7 +116,7 @@ function buildFindings(scan, cases, tests, runDir) {
   const copies = scan.pages.filter((p) => p.status < 400 && /(^|\/)(kopie-van|copy-of|copie-de|test|draft|concept)[-/]?/i.test(new URL(p.url).pathname));
   if (copies.length) add({ key: 'kopiepaginas', prioriteit: 'laag', categorie: 'Vindbaarheid', pagina: `${copies.length} pagina's`, aantal: copies.length,
     klant: `Er staan ${copies.length} kopie- of testpagina's publiek online. Bezoekers en zoekmachines kunnen die vinden.`, webbouwer: copies.map((p) => rel(p.url, o)).join(', ') });
-  for (const m of scan.security?.meldingen || []) add({ key: m.key, prioriteit: m.ernst, categorie: 'Beveiliging', pagina: '/', titel: m.titel, klant: m.klant, webbouwer: m.tech, wie: m.wie });
+  for (const m of scan.security?.meldingen || []) add({ key: m.key, prioriteit: m.ernst, categorie: 'Beveiliging', pagina: '/', titel: m.titel, klant: m.klant, webbouwer: m.tech, wie: m.wie, zekerheid: m.zekerheid || 'vastgesteld', ...(m.dringend ? { dringend: true } : {}) });
   for (const n of scan.security?.nietGecontroleerd || []) unchecked.add(n);
   const h = scan.pages[0]?.headers || {};
   const hdrs = [['strict-transport-security', 'HSTS', o.startsWith('https')], ['content-security-policy', 'Content-Security-Policy', true],

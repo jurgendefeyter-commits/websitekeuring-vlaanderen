@@ -4,6 +4,7 @@ const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (iso) => new Date(iso).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long', timeStyle: 'short' });
 const badge = (p) => `<span class="b b-${p.replace(' ', '-')}">${esc(p)}</span>`;
+const { scoreSite, SUB, subOf } = require('./summary');
 const st = (s) => `<span class="s s-${s}">${esc(s)}</span>`;
 
 function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [] }) {
@@ -13,6 +14,7 @@ function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [
   const avg = Math.round(scan.pages.reduce((a, p) => a + (p.loadMs || 0), 0) / Math.max(1, scan.pages.length));
   const auto = cases.filter((c) => c.geautomatiseerd);
   const passed = tests.filter((t) => t.status === 'passed').length; const judged = tests.filter((t) => t.status !== 'skipped').length;
+  const veilig = scoreSite(cur, tests, cases, scan.platform).per.veiligheid; const db = scan.security?.gegevens?.lekkendatabank;
 
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Websitekeuring ${esc(new URL(o).hostname)}</title><style>
@@ -51,6 +53,11 @@ ${cur.map((f) => `<tr><td>${badge(f.prioriteit)}</td><td>${esc(f.klant)}</td><td
 ${fixed.map((f) => `<tr><td>${badge(f.prioriteit)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st('hersteld')}</td></tr>`).join('')}</table>`
     : '<p class="ok">Binnen de afgesproken controles werden geen problemen gevonden.</p>'}
 
+<h2>Veiligheid per onderdeel</h2>
+<p class="meta">De score Veiligheid (${veilig.score}) is die van het zwakste onderdeel. Een aanwijzing (bv. een versie met een gekend lek, niet uitgeprobeerd) telt voor de helft.</p>
+<table><tr><th>Onderdeel</th><th>Score</th><th>Toestand</th><th>Meldingen</th></tr>
+${SUB.map((x) => { const v = veilig.subs[x.id]; return `<tr><td>${x.naam}</td><td>${v.score}</td><td style="color:${v.licht.c};font-weight:600">${v.licht.t}</td><td>${v.items.length ? v.items.map((f) => esc(f.titel || f.key)).join('<br>') : '–'}</td></tr>`; }).join('')}</table>
+
 <h2>Geteste klantprocessen</h2>
 <table><tr><th>Case</th><th>Wat werd getest</th><th>Resultaat</th></tr>
 ${auto.map((c) => { const t = tests.find((t) => t.id === c.id); const ok = t?.status === 'passed';
@@ -61,7 +68,7 @@ ${auto.map((c) => { const t = tests.find((t) => t.id === c.id); const ok = t?.st
 
 <h2>Voor de webbouwer</h2>
 ${[...cur, ...fixed].length ? `<table><tr><th>Categorie</th><th>Pagina</th><th>Meetgegevens</th><th>Status</th></tr>
-${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}<br>${badge(f.prioriteit)}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>
+${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}${f.categorie === 'Beveiliging' || f.key?.startsWith('cert|') ? ` · ${esc(SUB.find((x) => x.id === subOf(f.key)).naam)}` : ''}<br>${badge(f.prioriteit)}${f.zekerheid === 'aanwijzing' ? ' <span class="meta">aanwijzing</span>' : ''}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>
 ${f.screenshot ? `<details><summary>Screenshot</summary><img class="shot" src="${esc(f.screenshot)}" alt="screenshot"></details>` : ''}</td><td>${st(f.status)}</td></tr>`).join('')}</table>` : '<p>Geen meldingen.</p>'}
 
 <h2>Voorgestelde testcases</h2>
@@ -84,6 +91,8 @@ ${unchecked.length || scan.cert?.viaProxy ? `<h2>Niet gecontroleerd</h2><p class
 
 <h2>Wat deze keuring wel en niet aantoont</h2>
 <p class="note">Een waarschuwing is geen bewijs van een beveiligingslek. Deze keuring meldt uitsluitend wat binnen de afgesproken controles zichtbaar was. Ze wijzigt geen code, verstuurt geen formulieren, biedt geen herstellingen aan en geeft geen veiligheidsgarantie.
+Dit is geen pentest: er is niet ingelogd, er zijn geen formulieren ingevuld en geen aanvalsverzoeken gestuurd. Geen bevindingen betekent niet dat de site veilig is.
+${db ? ` Gekende lekken: vergeleken met de databank van ${esc(db.bron)} (opgehaald op ${fmt(db.opgehaald)}); een gevonden versie is een aanwijzing, het lek is niet uitgeprobeerd.` : ''}
 ${Object.keys(scan.steekproef || {}).length ? ` Steekproef: per sectie werden hoogstens ${scan.sectionCap} pagina's bekeken; overgeslagen: ${esc(Object.entries(scan.steekproef).map(([k, v]) => `/${k}/ (${v})`).join(', '))}.` : ''}
 ${scan.robotsDisallow.length ? ` Volgens robots.txt werden deze paden overgeslagen: ${esc(scan.robotsDisallow.join(', '))}.` : ''}</p>
 

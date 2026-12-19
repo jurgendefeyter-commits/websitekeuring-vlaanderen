@@ -127,7 +127,7 @@ async function scan(startUrl, opts = {}) {
           links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: txt(a), nav: inNav(a) })),
           images: [...document.querySelectorAll('img')].map((i) => ({ src: i.currentSrc || i.src, broken: i.complete && i.naturalWidth === 0 && i.loading !== 'lazy' && !!(i.currentSrc || i.src), alt: i.getAttribute('alt') })),
           forms: [...document.querySelectorAll('form')].map((f, idx) => ({
-            index: idx, id: f.id || null, cls: f.className || '', action: f.getAttribute('action') || '', method: (f.getAttribute('method') || 'get').toLowerCase(),
+            index: idx, id: f.id || null, cls: f.className || '', action: f.getAttribute('action') || '', method: (f.getAttribute('method') || 'get').toLowerCase(), methodAttr: f.getAttribute('method'),
             role: f.getAttribute('role'), novalidate: f.noValidate,
             fields: [...f.querySelectorAll('input, textarea, select')].filter((e) => !['hidden', 'submit', 'button'].includes(e.type))
               .map((e) => ({ tag: e.tagName.toLowerCase(), type: e.type, name: e.name || e.id || '', required: e.required || e.getAttribute('aria-required') === 'true' })),

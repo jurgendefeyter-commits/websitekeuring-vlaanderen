@@ -14,6 +14,30 @@ const CATS = [
 const PLAFOND_VEILIGHEID_HOOG = 60;   // minstens één veiligheidsprobleem met hoge prioriteit
 const PLAFOND_VEILIGHEID_LAAG = 74;   // veiligheidsscore onder 70: hoogstens "Voldoende"
 const AFTREK = { hoog: 35, middel: 15, laag: 7, 'te beoordelen': 5 };
+const AANWIJZING = 0.5; // een aanwijzing (bv. een versie met een gekend lek, niet uitgeprobeerd) telt voor de helft
+
+// Veiligheid in vijf onderdelen. De score Veiligheid is die van het zwakste onderdeel.
+const SUB = [
+  { id: 'software', naam: 'Software en plugins' },
+  { id: 'lekken', naam: 'Gegevenslekken' },
+  { id: 'email', naam: 'E-mail en domein' },
+  { id: 'inloggen', naam: 'Inloggen en wachtwoorden' },
+  { id: 'browser', naam: 'Browserbescherming' },
+];
+function subOf(k) {
+  if (/^sec\|(php-eol|versie-headers|jquery-oud|bootstrap-oud|cms-versie|cms-lek|plugin-versies|plugin-lek|wp-readme|php-root|php-functies)/.test(k)) return 'software';
+  if (/^sec\|(spf|dmarc|www-dubbel|security-txt)/.test(k) || k.startsWith('cert|') || k === 'https-redirect') return 'email';
+  if (/^sec\|(login-publiek|xmlrpc|ww-in-url|ww-ander-domein)/.test(k)) return 'inloggen';
+  if (k.startsWith('header|') || k.startsWith('mixed|') || /^sec\|(cookies|formulier-http)/.test(k)) return 'browser';
+  return 'lekken'; // gevoelige bestanden, mapinhoud, gebruikersnamen, taak- en beheerpagina's, sleutels in code, API
+}
+function licht(sub, score, n, platform) {
+  if (sub === 'software' && !n && platform?.gehost) return { t: 'beheerd door platform', c: '#6b7386' };
+  if (score >= 85) return { t: 'in orde', c: '#1c6b3a' };
+  if (score >= 60) return { t: 'aandacht', c: '#b45d00' };
+  return { t: 'probleem', c: '#9b1c1c' };
+}
+const aftrek = (f) => (AFTREK[f.prioriteit] || 5) * (f.zekerheid === 'aanwijzing' ? AANWIJZING : 1);
 
 // Per soort bevinding: categorie, groep (om gelijkaardige meldingen samen te nemen), advies en wie.
 function rule(f, platform) {
@@ -26,7 +50,12 @@ function rule(f, platform) {
       cookies: 'Cookies de vlaggen Secure, HttpOnly en SameSite geven.', 'formulier-http': 'Alle formulieren via https laten verzenden.', bestand: 'Het bestand onmiddellijk verwijderen of afschermen en eventuele wachtwoorden wijzigen.',
       'directory-listing': 'Het tonen van mapinhoud uitzetten.', 'login-publiek': 'Tweestapsverificatie, sterke wachtwoorden en een limiet op inlogpogingen instellen.',
       'wp-gebruikers': 'De gebruikerslijst afschermen voor bezoekers.', xmlrpc: 'XML-RPC uitzetten als het niet gebruikt wordt.', 'wp-readme': 'Het bestand verwijderen.',
-      spf: 'Een SPF-record toevoegen dat alleen uw eigen mailservers toelaat.', dmarc: 'Een DMARC-record toevoegen, eerst observeren en daarna strenger zetten.' };
+      spf: 'Een SPF-record toevoegen dat alleen uw eigen mailservers toelaat.', dmarc: 'Een DMARC-record toevoegen, eerst observeren en daarna strenger zetten.',
+      'plugin-lek': 'De plugin bijwerken naar de versie waarin het probleem opgelost is, of verwijderen als er geen oplossing is.', 'cms-lek': 'WordPress bijwerken naar de laatste versie.',
+      'ww-in-url': 'Inlogformulieren laten versturen met POST, nooit via de adresbalk.', 'ww-ander-domein': 'Nagaan of dat domein vertrouwd is; anders het formulier naar de eigen site laten versturen.',
+      'geheim-in-code': 'De sleutel intrekken, een nieuwe aanmaken en die niet meer in publieke bestanden zetten.', 'wachtwoord-in-code': 'Nagaan of het een echt wachtwoord is; zo ja, wijzigen en uit de code halen.',
+      'api-velden': 'Nagaan of deze gegevens openbaar bedoeld zijn; zo niet, afschermen voor bezoekers.', 'php-root': 'De webserver onder een eigen gebruiker zonder extra rechten laten draaien.',
+      'php-functies': 'Functies die servercommando\'s uitvoeren uitschakelen als de site ze niet nodig heeft.' };
     const sub = k.split('|')[1];
     return { cat: 'veiligheid', groep: k.startsWith('sec|bestand') ? 'sec|bestand' : k, probleem: f.titel || f.klant, advies: ADV[sub] || 'Laten nakijken.', wie: f.wie || 'Webbouwer' };
   }
@@ -62,11 +91,18 @@ function label(s) {
 
 function scoreSite(findings, tests, cases, platform) {
   const per = Object.fromEntries(CATS.map((c) => [c.id, { score: 100, items: [] }]));
-  for (const f of findings) { const r = rule(f, platform); per[r.cat].score -= AFTREK[f.prioriteit] || 5; per[r.cat].items.push({ f, r }); }
+  const subs = Object.fromEntries(SUB.map((x) => [x.id, { score: 100, items: [] }]));
+  for (const f of findings) {
+    const r = rule(f, platform); per[r.cat].items.push({ f, r });
+    if (r.cat === 'veiligheid') { const sb = subs[subOf(f.key)]; sb.score -= aftrek(f); sb.items.push(f); } else per[r.cat].score -= aftrek(f);
+  }
+  for (const x of SUB) { subs[x.id].score = Math.max(0, Math.round(subs[x.id].score)); subs[x.id].licht = licht(x.id, subs[x.id].score, subs[x.id].items.length, platform); }
+  per.veiligheid.score = Math.min(...SUB.map((x) => subs[x.id].score)); // het zwakste onderdeel telt volledig
+  per.veiligheid.subs = subs;
   // Klantcontact is maar deels beoordeeld als formuliertests niet konden lopen.
   const skipped = tests.filter((t) => t.status === 'skipped');
   const partial = new Set(); if (skipped.some((t) => /formulier/i.test(t.title))) partial.add('klant');
-  for (const c of CATS) per[c.id].score = Math.max(0, per[c.id].score);
+  for (const c of CATS) per[c.id].score = Math.max(0, Math.round(per[c.id].score));
   let total = Math.round(CATS.reduce((a, c) => a + per[c.id].score * c.gewicht, 0) / CATS.reduce((a, c) => a + c.gewicht, 0));
   let cap = null;
   if (per.veiligheid.items.some((x) => x.f.prioriteit === 'hoog')) cap = PLAFOND_VEILIGHEID_HOOG;
@@ -81,9 +117,10 @@ function actions(findings, platform) {
   for (const f of findings) {
     const r = rule(f, platform);
     if (!g.has(r.groep)) g.set(r.groep, { ...r, prioriteit: f.prioriteit, n: 0 });
-    const a = g.get(r.groep); a.n += f.aantal || 1; if (order[f.prioriteit] < order[a.prioriteit]) a.prioriteit = f.prioriteit;
+    const a = g.get(r.groep); a.n += f.aantal || 1; if (order[f.prioriteit] < order[a.prioriteit]) a.prioriteit = f.prioriteit; if (f.dringend) a.dringend = true;
   }
-  return [...g.values()].sort((a, b) => order[a.prioriteit] - order[b.prioriteit]);
+  // Wat dezelfde dag gemeld moet worden, staat altijd bovenaan.
+  return [...g.values()].sort((a, b) => (b.dringend ? 1 : 0) - (a.dringend ? 1 : 0) || order[a.prioriteit] - order[b.prioriteit]);
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -95,7 +132,7 @@ function renderSummary({ scan, findings, tests, cases, previousScores }) {
   const allActs = actions(findings, scan.platform);
   const acts = allActs.slice(0, 5);
   const rest = allActs.slice(5);
-  if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: `Nog ${rest.length} kleinere punten: ${rest.map((a) => a.probleem.replace(/\.$/, '').toLowerCase()).slice(0, 4).join('; ')}${rest.length > 4 ? '; …' : ''}.`, advies: 'Zie het technische rapport voor de details per punt.', wie: [...new Set(rest.flatMap((a) => [/webbouwer/i.test(a.wie) && 'Webbouwer', /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && 'Hostingpartij', /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && 'Inhoudsbeheerder', /platform/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
+  if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: `Nog ${rest.length} kleinere punten: ${rest.map((a) => a.probleem.replace(/\.$/, '').toLowerCase()).slice(0, 3).join('; ')}${rest.length > 3 ? '; …' : ''}.`, advies: 'Zie het technische rapport voor de details per punt.', wie: [...new Set(rest.flatMap((a) => [/webbouwer/i.test(a.wie) && 'Webbouwer', /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && 'Hostingpartij', /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && 'Inhoudsbeheerder', /platform/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
   const secHoog = sc.per.veiligheid.items.some((x) => x.f.prioriteit === 'hoog');
   const date = new Date(scan.scannedAt).toLocaleDateString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long' });
   const delta = previousScores ? sc.total - previousScores.total : null;
@@ -106,44 +143,47 @@ function renderSummary({ scan, findings, tests, cases, previousScores }) {
   if (scan.httpsRedirect?.ok) good.push('Bezoekers worden naar de beveiligde versie (https) gestuurd');
   if (!findings.some((f) => f.key.startsWith('mixed|'))) good.push('Geen onbeveiligde onderdelen op de pagina\'s');
   if (!findings.some((f) => f.key.startsWith('script|'))) good.push('Geen scriptfouten gevonden');
-  const R = 52, C = 2 * Math.PI * R;
+  const R = 42, C = 2 * Math.PI * R;
   const intro = sc.cap !== null || secHoog ? 'Er is een ernstig veiligheidsprobleem dat u best snel laat oplossen.' : sc.total >= 85 ? 'Uw website is in goede staat. Er zijn enkele kleine verbeterpunten.'
     : sc.total >= 65 ? 'Uw website werkt, maar er zijn punten die bezoekers hinderen of het vertrouwen kunnen schaden.'
     : 'Er zijn problemen die klanten kunnen kosten. Laat ze best op korte termijn oplossen.';
 
-  return { scores: { total: sc.total, zonderPlafond: sc.uncapped, plafond: sc.cap, per: Object.fromEntries(CATS.map((c) => [c.id, sc.per[c.id].score])) }, html: `<!doctype html><html lang="nl"><head><meta charset="utf-8">
+  return { scores: { total: sc.total, zonderPlafond: sc.uncapped, plafond: sc.cap, per: Object.fromEntries(CATS.map((c) => [c.id, sc.per[c.id].score])),
+    veiligheidOnderdelen: Object.fromEntries(SUB.map((x) => [x.id, sc.per.veiligheid.subs[x.id].score])) }, html: `<!doctype html><html lang="nl"><head><meta charset="utf-8">
 <title>Websitekeuring ${esc(host)} · samenvatting</title><style>
 @page{size:A4;margin:0}*{box-sizing:border-box}
 body{margin:0;font:12.5px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2433;background:#e9ecf1}
-.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:12mm 15mm 9mm;display:flex;flex-direction:column;overflow:hidden}
+.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:10mm 15mm 8mm;display:flex;flex-direction:column;overflow:hidden}
 .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1f5f8b;padding-bottom:8px}
 .eyebrow{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#5b6475}h1{margin:2px 0 0;font-size:22px}.meta{color:#5b6475;font-size:11.5px;text-align:right}
-.hero{display:flex;gap:22px;align-items:center;margin:10px 0 6px}.ring{flex:none;width:128px;height:128px;position:relative}
-.ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:36px;line-height:1}.ring span{font-size:11px;color:#5b6475}
+.hero{display:flex;gap:22px;align-items:center;margin:8px 0 4px}.ring{flex:none;width:104px;height:104px;position:relative}
+.ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:31px;line-height:1}.ring span{font-size:11px;color:#5b6475}
 .verdict b{font-size:19px}.verdict p{margin:4px 0 0;font-size:13px;color:#33394a;max-width:120mm}
 .cats{display:grid;grid-template-columns:1fr;gap:5px;margin:4px 0 2px}
 .cat{display:grid;grid-template-columns:80mm 1fr 14mm;align-items:center;gap:10px}.cat .n{font-weight:600;line-height:1.25}.cat .ex{display:block;font-weight:400;color:#5b6475;font-size:10.5px}
 .bar{height:10px;background:#eef1f5;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;border-radius:5px}.cat .s{text-align:right;font-weight:650}
-h2{font-size:14px;margin:10px 0 5px}
-table{width:100%;border-collapse:collapse;font-size:11px;line-height:1.35}th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#5b6475;padding:5px 6px;border-bottom:1.5px solid #d5dae2}
-td{padding:4px 6px;border-bottom:1px solid #e8ebf0;vertical-align:top}.u{display:inline-block;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:650;white-space:nowrap}
+h2{font-size:14px;margin:8px 0 4px}
+table{width:100%;border-collapse:collapse;font-size:10.5px;line-height:1.3}th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#5b6475;padding:5px 6px;border-bottom:1.5px solid #d5dae2}
+td{padding:3px 6px;border-bottom:1px solid #e8ebf0;vertical-align:top}.u{display:inline-block;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:650;white-space:nowrap}
 .who{font-weight:600;color:#1f5f8b}.good{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding:0;list-style:none;font-size:12px}.good li:before{content:'✓ ';color:#1c6b3a;font-weight:700}
-.do{margin-top:8px;background:#f2f6fa;border-left:4px solid #1f5f8b;padding:9px 12px;font-size:12px}.do ol{margin:4px 0 0;padding-left:18px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.do{background:#f2f6fa;border-left:4px solid #1f5f8b;padding:8px 11px;font-size:11.5px}.do ol,.do ul{margin:4px 0 0;padding-left:17px}
+.subs{display:flex;flex-wrap:wrap;gap:2px 14px;margin:-1px 0 3px 4mm;font-size:10.5px;color:#33394a}.subs span{white-space:nowrap}.subs i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:0}
 img.logo{height:30px;width:auto;display:block;margin-bottom:8px}.foot{margin-top:auto;padding-top:8px;border-top:1px solid #e3e6ec;color:#6b7386;font-size:9.5px}
 @media print{body{background:#fff}.page{margin:0}}
 </style></head><body><div class="page">
 <div class="top"><div><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Samenvatting</div><h1>${esc(host)}</h1></div>
 <div class="meta">Keuring van ${esc(date)}<br>${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} pagina's · ${judged} klantprocessen getest</div></div>
 
-<div class="hero"><div class="ring"><svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="${R}" fill="none" stroke="#eef1f5" stroke-width="13"/>
-<circle cx="64" cy="64" r="${R}" fill="none" stroke="${L.c}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${(C * sc.total / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 64 64)"/></svg>
+<div class="hero"><div class="ring"><svg width="104" height="104" viewBox="0 0 104 104"><circle cx="52" cy="52" r="${R}" fill="none" stroke="#eef1f5" stroke-width="11"/>
+<circle cx="52" cy="52" r="${R}" fill="none" stroke="${L.c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(C * sc.total / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 52 52)"/></svg>
 <div class="num"><b>${sc.total}</b><span>op 100</span></div></div>
 <div class="verdict"><b style="color:${L.c}">${L.t}</b>${delta !== null ? ` <span style="color:${delta >= 0 ? '#1c6b3a' : '#9b1c1c'};font-weight:600">(${delta >= 0 ? '+' : ''}${delta} sinds vorige keuring)</span>` : ''}
 <p>${sc.cap !== null ? `<span style="font-weight:650;color:#9b1c1c">Door een ernstig veiligheidsprobleem is de score begrensd op ${sc.cap}</span> (zonder die begrenzing: ${sc.uncapped}). ` : ''}${intro} U hoeft zelf niets technisch te doen: hieronder staat per punt wie het kan oplossen.</p></div></div>
 
 <div class="cats">${CATS.map((c) => { const s = sc.per[c.id].score; const l = label(s);
     return `<div class="cat"><div class="n">${c.naam}<span class="ex">${c.uitleg}</span></div><div class="bar"><i style="width:${s}%;background:${l.c}"></i></div>
-<div class="s" style="color:${l.c}">${s}${sc.partial.has(c.id) ? '*' : ''}</div></div>`; }).join('')}</div>
+<div class="s" style="color:${l.c}">${s}${sc.partial.has(c.id) ? '*' : ''}</div></div>${c.id === 'veiligheid' ? `<div class="subs">${SUB.map((x) => { const v = sc.per.veiligheid.subs[x.id].licht;
+      return `<span><i style="background:${v.c}"></i>${x.naam}: <b style="color:${v.c}">${v.t}</b></span>`; }).join('')}</div>` : ''}`; }).join('')}</div>
 
 ${good.length ? `<h2>Wat goed is</h2><ul class="good">${good.slice(0, 4).map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
 
@@ -152,14 +192,18 @@ ${acts.length ? `<table><tr><th style="width:17mm">Wanneer</th><th>Probleem</th>
 ${acts.map((a) => { const [t, fg, bg] = URG[a.prioriteit]; return `<tr><td><span class="u" style="color:${fg};background:${bg}">${t}</span></td><td>${esc(a.probleem)}${a.n > 1 ? ` <span style="color:#6b7386">(${a.n}×)</span>` : ''}</td><td>${esc(a.advies)}</td><td class="who">${esc(a.wie)}</td></tr>`; }).join('')}</table>`
     : '<p>Er zijn geen problemen gevonden binnen de afgesproken controles.</p>'}
 
-<div class="do"><b>Wat u zelf doet</b><ol>
-<li>Stuur dit rapport en het technische rapport door naar uw webbouwer${acts.some((a) => /Hosting/i.test(a.wie)) ? ' en, voor de punten die hen betreffen, naar uw hostingpartij' : ''}.</li>
-<li>Vraag een prijs en planning voor de punten met "Eerst" en "Binnenkort".</li>
-<li>Vraag na de herstelling een herkeuring: die toont wat opgelost is.</li></ol></div>
+<div class="dos"><div class="do"><b>Volgende stappen</b><ol>
+<li>Stuur beide rapporten naar uw webbouwer${acts.some((a) => /Hosting/i.test(a.wie)) ? ' en uw hostingpartij' : ''}.</li>
+<li>Vraag een prijs en planning voor "Eerst" en "Binnenkort".</li>
+<li>Vraag na de herstelling een herkeuring.</li></ol></div>
+<div class="do"><b>Wat u zelf kunt doen</b><ul>
+<li>Tweestapsverificatie op het beheer van uw site en op uw mailbox.</li>
+<li>Een wachtwoordmanager, met een apart lang wachtwoord per account.</li>
+<li>Een eigen login per medewerker, geen gedeelde.</li></ul></div></div>
 
 <div class="foot">${sc.partial.size ? '* Deels beoordeeld: niet alle tests in deze categorie konden uitgevoerd worden. ' : ''}${okTests}/${judged} geteste klantprocessen werkten.
-De score is een richtwaarde op basis van de gevonden meldingen en hun ernst. Een waarschuwing is geen bewijs van een beveiligingslek; de keuring meldt alleen wat binnen de afgesproken controles zichtbaar was en geeft geen veiligheidsgarantie. Details staan in het technische rapport.</div>
+De score is een richtwaarde op basis van de gevonden meldingen en hun ernst; voor Veiligheid telt het zwakste van de vijf onderdelen, en een aanwijzing telt voor de helft. Een waarschuwing is geen bewijs van een beveiligingslek; de keuring meldt alleen wat binnen de afgesproken controles zichtbaar was en geeft geen veiligheidsgarantie. Details staan in het technische rapport.</div>
 </div></body></html>` };
 }
 
-module.exports = { renderSummary, scoreSite, CATS };
+module.exports = { renderSummary, scoreSite, CATS, SUB, subOf };
