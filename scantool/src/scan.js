@@ -197,13 +197,16 @@ async function scan(startUrl, opts = {}) {
 
   // Links controleren die niet als pagina zijn bezocht (bestanden, externe links, pagina's boven de limiet).
   const pageStatus = new Map(pages.map((p) => [p.url, p.status]));
-  const linkChecks = [];
+  const linkChecks = []; let extraChecks = 0; let nietGecontroleerdeLinks = 0;
   for (const [target, refs] of linkRefs) {
     if (pageStatus.has(target)) { linkChecks.push({ target, status: pageStatus.get(target), refs, internal: true }); continue; }
     const internal = bare(new URL(target).hostname) === bare(start.hostname);
     if (!internal && !opts.external) continue;
     if (SKIP_ACTION.test(new URL(target).pathname + new URL(target).search) || (new URL(target).origin === origin && SKIP_TASK.test(new URL(target).pathname))) continue;
     if (new URL(target).origin === origin && disallow.some((d) => new URL(target).pathname.startsWith(d))) continue;
+    // Veilige versie: hoogstens zoveel extra links controleren, zodat een kleine server weinig verzoeken krijgt.
+    if (opts.maxLinkChecks != null && extraChecks >= opts.maxLinkChecks) { nietGecontroleerdeLinks++; continue; }
+    extraChecks++;
     let status = 0, error;
     try {
       let r = await api.head(target, { timeout: 15000, maxRedirects: 5 });
@@ -231,7 +234,7 @@ async function scan(startUrl, opts = {}) {
   await api.dispose();
 
   return { startUrl, origin, scannedAt: new Date().toISOString(), maxPages, robotsDisallow: disallow,
-    sitemapCount: sitemap.length, sitemaps: sitemapReport, steekproef: Object.fromEntries(skippedBySection), sectionCap, platform: pages[0]?.platform || null, taskPages: [...taskPages], pages, linkChecks, cert, httpsRedirect, truncated: queue.length > 0, queued: queue.length };
+    sitemapCount: sitemap.length, sitemaps: sitemapReport, steekproef: Object.fromEntries(skippedBySection), sectionCap, platform: pages[0]?.platform || null, taskPages: [...taskPages], pages, linkChecks, nietGecontroleerdeLinks, cert, httpsRedirect, truncated: queue.length > 0, queued: queue.length };
 }
 
 module.exports = { scan };

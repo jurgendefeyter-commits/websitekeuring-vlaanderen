@@ -183,7 +183,7 @@ img.logo{height:30px;width:auto;display:block;margin-bottom:8px}.foot{margin-top
 @media print{body{background:#fff}.page{margin:0}}
 </style></head><body><div class="page">
 <div class="top"><div><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Samenvatting</div><h1>${esc(host)}</h1></div>
-<div class="meta">Keuring van ${esc(date)}<br>${scan.sitetype ? `${esc(scan.sitetype.naam)} · ` : ''}${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} pagina's · ${judged} klantprocessen getest</div></div>
+<div class="meta">Keuring van ${esc(date)}<br>${scan.modus === 'veilig' ? 'Veilige keuring · ' : ''}${scan.sitetype ? `${esc(scan.sitetype.naam)} · ` : ''}${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} pagina's · ${judged} klantprocessen getest</div></div>
 
 <div class="hero"><div class="ring"><svg width="104" height="104" viewBox="0 0 104 104"><circle cx="52" cy="52" r="${R}" fill="none" stroke="#eef1f5" stroke-width="11"/>
 <circle cx="52" cy="52" r="${R}" fill="none" stroke="${L.c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(C * sc.total / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 52 52)"/></svg>

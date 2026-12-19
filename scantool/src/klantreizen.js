@@ -17,7 +17,7 @@ const firstLink = (pages, re, origin) => {
 function isProductForm(f) { return /\bcart\b/.test(f.cls || '') || f.fields.some((x) => /quantity|add-to-cart/i.test(x.name)); }
 
 // Geeft de klantreizen voor de gekozen sitetypes. `zoekForm` komt uit identify (eerste zoekformulier).
-function klantreizen(scan, st, { zoekForm } = {}) {
+function klantreizen(scan, st, { zoekForm, veilig = false } = {}) {
   const origin = scan.origin; const out = [];
   const pages = scan.pages.filter((p) => p.status && p.status < 400);
   const home = pages[0] || scan.pages[0];
@@ -33,7 +33,13 @@ function klantreizen(scan, st, { zoekForm } = {}) {
         waarom: `Een klant die een product zoekt, moet het vinden. De test zoekt "${productTerm(product)}" (uit de productpagina) en verwacht dat product in de resultaten.`,
         data: { selector: zoekForm.selector, term: productTerm(product), productUrl: product.url } });
     }
-    if (product) {
+    if (product && veilig) {
+      // Veilige versie: niets in het mandje. Alleen kijken of de bestelknop er staat en of mandje en kassa bereikbaar zijn.
+      add('webshop-bestellen-veilig', { pagina: product.url, titel: 'Klantreis webshop: productpagina met werkende bestelknop, mandje en kassa bereikbaar',
+        goed: 'De bestelknop en het winkelmandje werken',
+        waarom: 'Veilige versie: de test legt niets in het mandje. Ze kijkt of de productpagina een bruikbare bestelknop toont en of het mandje en de kassa openen.',
+        data: { productUrl: product.url, cartUrl: cart?.href || null, checkoutUrl: checkout?.href || null } });
+    } else if (product) {
       add('webshop-bestellen', { pagina: product.url, mandje: true,
         titel: `Klantreis webshop: product in het mandje en door tot vlak vóór betalen${st.afhaling ? ' (met afhaling)' : ''}`, goed: 'Bestellen werkt tot aan de kassa',
         waarom: 'Dit is de belangrijkste weg naar omzet. De test legt één product in het mandje, opent het mandje en de kassa, en stopt vóór "Bestelling plaatsen". Er wordt niets besteld of betaald.',

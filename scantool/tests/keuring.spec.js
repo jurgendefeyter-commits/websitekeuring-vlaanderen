@@ -17,6 +17,7 @@ for (const c of cases) {
     if (c.type === 'klantreis') {
       if (c.reis === 'webshop-zoeken') await reis.webshopZoeken(page, c);
       if (c.reis === 'webshop-bestellen') await reis.webshopBestellen(page, c, log);
+      if (c.reis === 'webshop-bestellen-veilig') await reis.webshopVeilig(page, c);
       if (c.reis === 'reservatie' || c.reis === 'offerte') await reis.formulierReis(page, c, c.reis);
       if (c.reis === 'contact') await reis.contact(page, c);
       if (c.reis === 'gsm-menu') await reis.gsmMenu(browser, c, userAgent);

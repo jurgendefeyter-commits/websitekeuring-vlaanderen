@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Gebruik: node src/keuring.js <url> [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]
+// Gebruik: node src/keuring.js <url> [--uitgebreid] [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]
+// Standaard de veilige versie; --uitgebreid voor de volledige keuring.
 // Doet scan -> sitetype en testcases -> goedkeuren -> Playwright-tests -> rapport, en vergelijkt met de vorige keuring.
 // Zonder url (of via `npm start`) opent het menu.
 const fs = require('fs'); const path = require('path'); const { pathToFileURL } = require('url'); const { spawnSync } = require('child_process');
@@ -35,12 +36,17 @@ async function runKeuring(url, o = {}) {
   const runDir = path.join(hostDir, stamp); fs.mkdirSync(runDir, { recursive: true });
   const previous = vorigeRun(hostDir, stamp);
   const interactief = o.interactief ?? vraag.interactief();
+  const veilig = o.veilig !== false; // standaard de veilige versie
+  const modus = veilig ? 'veilig' : 'uitgebreid';
 
+  console.log(`${veilig ? 'VEILIGE VERSIE: leest alleen wat een bezoeker ziet, trage crawl, geen lege formulieren, niets in een mandje.' : 'UITGEBREIDE VERSIE: ook gevoelige adressen, lege formulieren en één product in een mandje.'}`);
   console.log(`1/5 Scan van ${url}`);
-  const result = await scan(url, { maxPages: o.maxPages || 100, external: !!o.extern, delayMs: o.vertraging ?? 300, sectionCap: o.perSectie || 25,
+  const result = await scan(url, { maxPages: o.maxPages || (veilig ? 50 : 100), external: veilig ? false : !!o.extern, delayMs: o.vertraging ?? (veilig ? 1000 : 300), sectionCap: o.perSectie || (veilig ? 10 : 25),
+    maxLinkChecks: veilig ? 100 : null,
     onPage: (p, n, q) => console.log(`   [${n}] ${p.status || 'fout'} ${p.loadMs}ms ${p.url}${q ? ` (nog ${q} in wachtrij)` : ''}`) });
   console.log('   Passieve securitycontroles');
-  result.security = await security(result);
+  result.modus = modus;
+  result.security = await security(result, { veilig });
   result.security.meldingen.forEach((m) => console.log(`   [${m.ernst}] ${m.titel}`));
   const dringend = result.security.meldingen.filter((m) => m.dringend);
   if (dringend.length) console.log(`\n   !! DEZELFDE DAG MELDEN aan de eigenaar (niet wachten op het rapport):\n${dringend.map((m) => `      - ${m.titel}`).join('\n')}\n`);
@@ -49,7 +55,7 @@ async function runKeuring(url, o = {}) {
   const stAuto = sitetype(result);
   console.log(`   Sitetype: ${stAuto.naam} (${stAuto.zekerheid})${stAuto.signalen.length ? ` - ${stAuto.signalen.slice(0, 2).join('; ')}` : ''}`);
   console.log('3/5 Testcases goedkeuren');
-  const keuze = await goedkeuren({ origin: result.origin, stAuto, maak: (st) => identify(result, st), keuzeFile: path.join(hostDir, 'testcases-keuze.json'),
+  const keuze = await goedkeuren({ origin: result.origin, stAuto, maak: (st) => identify(result, st, { veilig }), keuzeFile: path.join(hostDir, 'testcases-keuze.json'),
     interactief, herkeuring: !!previous, vraagHergebruik: o.vraagHergebruik !== false });
   if (!keuze) { console.log('Gestopt zonder te testen. De scan staat in ' + runDir); fs.writeFileSync(path.join(runDir, 'scan.json'), JSON.stringify(result, null, 2)); return null; }
   const { cases, st } = keuze;
@@ -72,9 +78,12 @@ async function runKeuring(url, o = {}) {
   fs.writeFileSync(path.join(runDir, 'bevindingen.json'), JSON.stringify(findings, null, 2));
   const prevFindings = previous ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'bevindingen.json'), 'utf8')) : null;
   const prevScan = previous ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'scan.json'), 'utf8')) : null;
-  const compared = compare(findings, prevFindings);
-  fs.writeFileSync(path.join(runDir, 'rapport.html'), renderReport({ scan: result, cases, tests, compared, previousRun: prevScan?.scannedAt, unchecked: findings.unchecked }));
-  const prevScores = previous && fs.existsSync(path.join(hostDir, previous, 'scores.json')) ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'scores.json'), 'utf8')) : null;
+  const compared = compare(findings, prevFindings, { veilig });
+  if (compared.overgeslagen?.length) console.log(`   ${compared.overgeslagen.length} meldingen van de vorige keuring zijn in de veilige versie niet opnieuw gecontroleerd.`);
+  fs.writeFileSync(path.join(runDir, 'rapport.html'), renderReport({ scan: result, cases, tests, compared, previousRun: prevScan?.scannedAt, unchecked: findings.unchecked, vorigeModus: prevScan ? (prevScan.modus || 'uitgebreid') : null }));
+  // Een score van een andere versie (veilig of uitgebreid) is niet vergelijkbaar.
+  const zelfdeModus = prevScan && (prevScan.modus || 'uitgebreid') === modus;
+  const prevScores = zelfdeModus && fs.existsSync(path.join(hostDir, previous, 'scores.json')) ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'scores.json'), 'utf8')) : null;
   await writeSummary(runDir, { scan: result, findings, tests, cases, previousScores: prevScores });
   await writeReportPdf(runDir);
   console.log(`\nKlaar. ${findings.length} bevindingen${previous ? `, ${compared.fixed.length} hersteld sinds vorige keuring` : ''}.`);
@@ -89,11 +98,11 @@ if (require.main === module) {
   const url = args.find((a) => /^https?:\/\//.test(a));
   const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
   if (!url) {
-    if (args.length) { console.error('Gebruik: node src/keuring.js <url> [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]\nOf zonder url voor het menu: npm start'); process.exit(1); }
+    if (args.length) { console.error('Gebruik: node src/keuring.js <url> [--uitgebreid] [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]\nOf zonder url voor het menu: npm start'); process.exit(1); }
     require('./menu');
   } else {
     runKeuring(url, { maxPages: Number(opt('--max-paginas', 100)), extern: args.includes('--extern'), vertraging: Number(opt('--vertraging', 300)), perSectie: Number(opt('--per-sectie', 25)),
-      interactief: args.includes('--geen-vragen') ? false : undefined })
+      interactief: args.includes('--geen-vragen') ? false : undefined, veilig: !args.includes('--uitgebreid') })
       .then(() => { vraag.stop(); }).catch((e) => { console.error(e); process.exit(1); });
   }
 }

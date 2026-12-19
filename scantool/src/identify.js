@@ -28,7 +28,7 @@ function searchTerm(scan) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || 'info';
 }
 
-function identify(scan, st = sitetype(scan)) {
+function identify(scan, st = sitetype(scan), { veilig = false } = {}) {
   const cases = []; const add = (c) => cases.push({ id: `TC${String(cases.length + 1).padStart(2, '0')}`, ...c });
   const rel = (u) => (u && u.startsWith(scan.origin) ? u.slice(scan.origin.length) || '/' : u || '');
   let zoekForm = null;
@@ -88,10 +88,12 @@ function identify(scan, st = sitetype(scan)) {
     if (pick.length < 3 && !types.has(c.type)) { pick.push(c); types.add(c.type); }
   }
   // ... plus de klantreizen voor het sitetype.
-  const reizen = klantreizen(scan, st, { zoekForm });
+  const reizen = klantreizen(scan, st, { zoekForm, veilig });
   // De algemene mandjescase vervalt als een webshop-klantreis dat al doet.
   if (reizen.some((r) => r.reis === 'webshop-bestellen' && r.automatiseerbaar !== false)) cases.splice(0, cases.length, ...cases.filter((c) => c.type !== 'bestelproces'));
   for (const r of reizen) { add(r); if (r.automatiseerbaar !== false) pick.push(cases[cases.length - 1]); }
+  // Veilige versie: geen lege formulieren indienen. Die cases blijven zichtbaar, maar alleen voor de uitgebreide versie.
+  if (veilig) for (const c of cases) if (c.type === 'formulier-validatie') { c.automatiseerbaar = false; c.alleenUitgebreid = true; }
   for (const c of cases) {
     c.automatiseerbaar = c.automatiseerbaar !== false && AUTOMATABLE.includes(c.type); c.geautomatiseerd = c.automatiseerbaar && pick.includes(c);
     if (!c.sleutel) c.sleutel = `${c.type}|${rel(c.pagina)}`;

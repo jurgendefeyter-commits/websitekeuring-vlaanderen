@@ -2,7 +2,21 @@
 
 Deze map bevat de keuringstool (Node.js en Playwright). Ze doorloopt een website, herkent het soort site (webshop, reservaties, offerteaanvragen of vitrinesite), stelt testcases en klantreizen voor die jij goedkeurt, voert ze uit en maakt een technisch rapport en een samenvatting van één pagina voor de zaakvoerder, als HTML en PDF.
 
-De controles zijn passief: de tool leest wat een gewone bezoeker ziet en logt niet in. Klantreizen stoppen altijd vlak vóór de laatste klik: de tool bestelt, betaalt, reserveert of verstuurt nooit iets. Een webshop-klantreis legt hoogstens één product in een winkelmandje; dat is geen bestelling.
+De tool heeft twee versies. Je kiest bij het opstarten:
+
+| | Veilige versie (standaard) | Uitgebreide versie |
+| --- | --- | --- |
+| Pagina's lezen | hoogstens 50, 1 per seconde, hoogstens 10 per sectie | hoogstens 100, 3 per seconde |
+| Links naar niet bezochte pagina's controleren | hoogstens 100 | alle |
+| Externe links controleren | nooit | als je het vraagt |
+| Gevoelige adressen opvragen (/.env, /.git, /wp-login.php, /phpinfo.php, readme.txt van plugins, /wp-json/ ...) | nee: alleen adressen die een bezoeker ook opvraagt | ja (ongeveer 50) |
+| Leeg formulier indienen om te zien of het geweigerd wordt | nee | ja |
+| Webshop: één product in het mandje leggen | nee: alleen kijken of de bestelknop, het mandje en de kassa werken | ja |
+| Zoeken, formulieren invullen zonder te versturen, menu op gsm | ja | ja |
+
+Gebruik de veilige versie zolang je geen beroepsaansprakelijkheidsverzekering hebt, of als de eigenaar alleen mondeling toestemming gaf. De uitgebreide versie alleen met schriftelijke toestemming. Wat de veilige versie niet controleert, staat in het rapport onder "Niet gecontroleerd".
+
+In beide versies logt de tool nergens in. Klantreizen stoppen altijd vlak vóór de laatste klik: de tool bestelt, betaalt, reserveert of verstuurt nooit iets. Een webshop-klantreis legt hoogstens één product in een winkelmandje; dat is geen bestelling.
 
 Keur alleen sites waarvoor de eigenaar toestemming gaf.
 
@@ -76,7 +90,18 @@ Windows: dubbelklik op `Websitekeuring.cmd` in de map `scantool`. Of in een term
 npm start
 ```
 
-Je krijgt dan:
+Eerst kies je de versie:
+
+```
+Kies de versie:
+  1  Veilige versie (aanbevolen zonder beroepsverzekering)
+  2  Uitgebreide versie
+Keuze [1]:
+```
+
+Enter kiest de veilige versie. Voor de uitgebreide versie vraagt de tool of de eigenaar schriftelijk toestemming gaf. Boven het menu staat altijd welke versie actief is. Wisselen kan met keuze 8.
+
+Daarna krijg je:
 
 ```
   1  Nieuwe keuring
@@ -86,6 +111,7 @@ Je krijgt dan:
   5  Lekkendatabank bijwerken (Wordfence)
   6  Uitproberen met de testsite
   7  Uitleg
+  8  Andere versie kiezen (veilig of uitgebreid)
   0  Stoppen
 ```
 
@@ -156,7 +182,9 @@ Testgegevens zijn altijd herkenbaar: naam "Test Websitekeuring", e-mail test@web
 
 Een echte bestelling, betaling of inzending testen kan alleen op een testomgeving en met schriftelijke toestemming van de eigenaar. Dat zit bewust niet in de tool.
 
-Laat de eigenaar weten dat er tijdens de keuring één product in een winkelmandje kan belanden. Dat mandje verdwijnt vanzelf; er komt geen bestelling of mail bij hem binnen. Wil hij dat niet, zet de klantreis dan uit bij het goedkeuren.
+In de veilige versie vervalt het mandje: de webshop-klantreis kijkt dan alleen of de productpagina een bruikbare bestelknop toont en of het mandje en de kassa openen. Ook "Contactformulier weigert een lege inzending" staat dan op `[-]` (alleen in de uitgebreide versie).
+
+In de uitgebreide versie: laat de eigenaar weten dat er tijdens de keuring één product in een winkelmandje kan belanden. Dat mandje verdwijnt vanzelf; er komt geen bestelling of mail bij hem binnen. Wil hij dat niet, zet de klantreis dan uit bij het goedkeuren.
 
 ### Zonder menu
 
@@ -164,14 +192,15 @@ Laat de eigenaar weten dat er tijdens de keuring één product in een winkelmand
 npm run keuring -- https://www.voorbeeld.be
 ```
 
-Let op de twee streepjes na `keuring`. Ook dan krijg je de stap "testcases goedkeuren". Handige opties:
+Let op de twee streepjes na `keuring`. Zonder menu is de **veilige versie** de standaard; voeg `--uitgebreid` toe voor de uitgebreide versie. Ook dan krijg je de stap "testcases goedkeuren". Handige opties:
 
 | Optie | Betekenis | Standaard |
 | --- | --- | --- |
-| `--max-paginas 50` | hoogstens zoveel pagina's bekijken | 100 |
-| `--vertraging 500` | wachttijd tussen pagina's in milliseconden (zachter voor kleine servers) | 300 |
-| `--per-sectie 10` | hoogstens zoveel pagina's per sectie, bv. per /product/ | 25 |
-| `--extern` | ook externe links controleren | uit |
+| `--uitgebreid` | de uitgebreide versie (zie de tabel bovenaan) | uit: veilige versie |
+| `--max-paginas 50` | hoogstens zoveel pagina's bekijken | 50 veilig, 100 uitgebreid |
+| `--vertraging 500` | wachttijd tussen pagina's in milliseconden (zachter voor kleine servers) | 1000 veilig, 300 uitgebreid |
+| `--per-sectie 10` | hoogstens zoveel pagina's per sectie, bv. per /product/ | 10 veilig, 25 uitgebreid |
+| `--extern` | ook externe links controleren (alleen uitgebreid) | uit |
 | `--geen-vragen` | niets vragen: het voorstel (of de bewaarde keuze voor die site) gebruiken | uit |
 
 Voorbeeld: `npm run keuring -- https://www.voorbeeld.be --max-paginas 50 --vertraging 500`
@@ -185,6 +214,8 @@ Een keuring duurt meestal 2 tot 10 minuten. De uitkomst staat in `runs/<domein>/
 Toont de terminal `!! DEZELFDE DAG MELDEN`, dan is er iets ernstigs gevonden (bijvoorbeeld een plugin met een ernstig lek of een leesbare geheime sleutel). Bel of mail de eigenaar dezelfde dag; wacht niet op het rapport.
 
 **API-inventaris:** achteraan het technische rapport staat een bijlage met alle koppelingen (API's) die de site zelf gebruikt. De kolom "Openbaar bedoeld?" staat meestal op "te bevestigen": vraag de eigenaar of de webbouwer om dat aan te vullen. Een melding "Koppeling toont mogelijk persoonsgegevens" is een aanwijzing; kijk eerst of de gegevens ook gewoon op de pagina staan voor je ze als lek meldt. De tool bewaart alleen veldnamen en aantallen, nooit de gegevens zelf.
+
+**Veilig na uitgebreid:** doe je een herkeuring met de veilige versie na een uitgebreide keuring, dan tellen meldingen die alleen de uitgebreide versie kan vinden (bv. een leesbaar /.env) niet als "hersteld". Het rapport zegt hoeveel er niet opnieuw gecontroleerd zijn. De samenvatting toont dan geen scoreverschil, omdat de twee versies niet hetzelfde meten. Gebruik voor een herkeuring dus best dezelfde versie als voor de keuring.
 
 **Herkeuring:** kies in het menu "Herkeuring", of voer dezelfde opdracht later opnieuw uit voor hetzelfde domein. De tool vergelijkt dan automatisch met de vorige keuring in `runs/` en toont wat hersteld, open of nieuw is. Verwijder of verplaats de map `runs/<domein>` dus niet tussen keuring en herkeuring.
 

@@ -7,7 +7,7 @@ const badge = (p) => `<span class="b b-${p.replace(' ', '-')}">${esc(p)}</span>`
 const { scoreSite, SUB, subOf } = require('./summary');
 const st = (s) => `<span class="s s-${s}">${esc(s)}</span>`;
 
-function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [] }) {
+function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [], vorigeModus = null }) {
   const o = scan.origin; const cur = compared.current; const fixed = compared.fixed;
   const n = (p) => cur.filter((f) => f.prioriteit === p).length;
   const okPages = scan.pages.filter((p) => p.status && p.status < 400).length;
@@ -35,8 +35,10 @@ ol.fb{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14p
 @page{size:A4;margin:14mm}@media print{body{background:#fff}main{padding:0}details{display:block}}
 details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}img.shot{max-width:100%;border:1px solid var(--line);margin-top:6px}
 </style></head><body><main>
-<header class="top"><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Websitekeuring · ${previousRun ? 'herkeuring' : 'eerste keuring'}</div>
+<header class="top"><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Websitekeuring · ${previousRun ? 'herkeuring' : 'eerste keuring'} · ${scan.modus === 'veilig' ? 'veilige versie' : 'uitgebreide versie'}</div>
 <h1>${esc(new URL(o).hostname)}</h1><div class="meta"><a href="samenvatting.pdf">Samenvatting voor de zaakvoerder (1 pagina, PDF)</a></div><div class="meta">Gecontroleerd op ${fmt(scan.scannedAt)}${previousRun ? ` · vergeleken met keuring van ${fmt(previousRun)}` : ''}</div>
+${scan.modus === 'veilig' ? `<div class="meta">Veilige versie: alleen gelezen wat een gewone bezoeker ziet, met een trage crawl. Gevoelige adressen, lege formulieren en het winkelmandje werden niet getest; zie "Niet gecontroleerd".${compared.overgeslagen?.length ? ` ${compared.overgeslagen.length} meldingen van de vorige keuring werden niet opnieuw gecontroleerd en tellen niet als hersteld.` : ''}</div>` : ''}
+${vorigeModus && vorigeModus !== (scan.modus || 'uitgebreid') ? `<div class="meta">Let op: de vorige keuring gebruikte de ${vorigeModus === "veilig" ? "veilige" : "uitgebreide"} versie. De vergelijking is daardoor niet volledig.</div>` : ''}
 ${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(scan.sitetype.naam)}</b>${scan.sitetype.ook?.length ? ` (ook ${esc(scan.sitetype.ook.join(', '))})` : ''} · ${esc(scan.sitetype.signalen.slice(0, 3).join('; '))}</div>` : ''}</header>
 
 <div class="cards">
@@ -77,7 +79,7 @@ ${f.screenshot ? `<details><summary>Screenshot</summary><img class="shot" src="$
 <p class="meta">Automatisch afgeleid uit de scan en het sitetype, daarna door de keurder nagekeken en aangevuld. Wat niet automatisch kan, vraagt een afspraak met de eigenaar of een test met de hand.</p>
 <table><tr><th>Case</th><th>Prioriteit</th><th>Testcase</th><th>Waarom</th><th>Uitgevoerd</th></tr>
 ${cases.map((c) => `<tr><td class="mono">${c.id}</td><td>${badge(c.prioriteit)}</td><td>${esc(c.titel)}<br><span class="mono meta">${esc(c.pagina?.replace(o, '') || '/')}</span></td><td>${esc(c.waarom)}</td>
-<td>${c.geautomatiseerd ? 'Ja' : c.automatiseerbaar ? 'Niet gekozen' : c.type === 'handmatig' ? 'Met de hand' : 'Na afspraak'}${c.bron === 'eigen' ? '<br><span class="meta">eigen testcase</span>' : ''}</td></tr>`).join('')}</table>
+<td>${c.geautomatiseerd ? 'Ja' : c.automatiseerbaar ? 'Niet gekozen' : c.type === 'handmatig' ? 'Met de hand' : c.alleenUitgebreid ? 'Niet in de veilige versie' : 'Na afspraak'}${c.bron === 'eigen' ? '<br><span class="meta">eigen testcase</span>' : ''}</td></tr>`).join('')}</table>
 
 <h2>Technische gegevens</h2>
 <div class="cards">
@@ -91,7 +93,7 @@ ${scan.pages.map((p) => `<tr><td class="mono">${esc(p.url.replace(o, '') || '/')
 
 ${apiSection(scan)}
 
-${unchecked.length || scan.cert?.viaProxy ? `<h2>Niet gecontroleerd</h2><p class="note">${unchecked.length ? `Deze externe diensten waren niet bereikbaar vanaf de meetlocatie en werden daarom niet beoordeeld: ${esc(unchecked.join(', '))}. ` : ''}${scan.cert?.viaProxy ? 'Het certificaat kon vanaf de meetlocatie niet betrouwbaar gelezen worden (verbinding via een proxy). ' : ''}Laadtijden zijn gemeten vanuit een datacenter en kunnen afwijken van wat bezoekers ervaren.</p>` : ''}
+${unchecked.length || scan.cert?.viaProxy ? `<h2>Niet gecontroleerd</h2><p class="note">${unchecked.length ? `Dit werd niet beoordeeld (niet bereikbaar vanaf de meetlocatie, of bewust niet gecontroleerd):</p><ul class="note">${unchecked.map((u) => `<li>${esc(u)}</li>`).join('')}</ul><p class="note">` : ''}${scan.cert?.viaProxy ? 'Het certificaat kon vanaf de meetlocatie niet betrouwbaar gelezen worden (verbinding via een proxy). ' : ''}Laadtijden zijn gemeten vanuit een datacenter en kunnen afwijken van wat bezoekers ervaren.</p>` : ''}
 
 <h2>Wat deze keuring wel en niet aantoont</h2>
 <p class="note">Een waarschuwing is geen bewijs van een beveiligingslek. Deze keuring meldt uitsluitend wat binnen de afgesproken controles zichtbaar was. Ze wijzigt geen code, verstuurt geen formulieren, biedt geen herstellingen aan en geeft geen veiligheidsgarantie.

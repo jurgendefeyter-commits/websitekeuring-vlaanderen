@@ -162,6 +162,27 @@ async function webshopBestellen(page, c, log) {
   });
 }
 
+// Veilige versie: niets in het mandje. Alleen kijken of de knop er staat en of mandje en kassa openen.
+async function webshopVeilig(page, c) {
+  await test.step('Productpagina openen', async () => { await open(page, c.data.productUrl, 'de productpagina'); });
+  await test.step('Bestelknop staat klaar (niet aangeklikt)', async () => {
+    const form = page.locator('form.cart, form.variations_form, form[action*="cart"], form:has([name="add-to-cart"]), form:has([name=quantity])').filter({ visible: true }).first();
+    expect(await form.count(), 'Op de productpagina staat geen knop om te bestellen.').toBeGreaterThan(0);
+    const knop = form.locator('.single_add_to_cart_button, button[name="add-to-cart"], button[type=submit], input[type=submit], button:not([type])').filter({ visible: true }).first();
+    expect(await knop.count(), 'Op de productpagina staat geen knop om te bestellen.').toBeGreaterThan(0);
+    const variaties = await form.locator('select').count();
+    if (!variaties) expect(await knop.isEnabled(), 'De bestelknop is uitgeschakeld (bv. uitverkocht).').toBe(true);
+  });
+  for (const [wat, url, re] of [['het winkelmandje', c.data.cartUrl, /winkelmand|winkelwagen|mandje|cart/i], ['de kassa', c.data.checkoutUrl, null]]) {
+    if (!url && !re) continue;
+    await test.step(`${wat[0].toUpperCase()}${wat.slice(1)} opent`, async () => {
+      const doel = url || await volgLink(page, { tekst: re });
+      if (!doel) { note(`Geen link naar ${wat} gevonden; niet getest.`); return; }
+      await open(page, doel, wat);
+    });
+  }
+}
+
 async function formulierReis(page, c, soort) {
   const wat = soort === 'reservatie' ? 'Het reservatieformulier' : 'Het offerteformulier';
   await test.step('Startpagina openen', async () => { await open(page, c.data.start || c.pagina, 'de startpagina'); });
@@ -261,4 +282,4 @@ async function eigen(page, c) {
   } else expect.soft(errors, `Scriptfout op de pagina: ${errors[0]}`).toEqual([]);
 }
 
-module.exports = { bewaak, webshopZoeken, webshopBestellen, formulierReis, contact, gsmMenu, eigen };
+module.exports = { bewaak, webshopZoeken, webshopBestellen, webshopVeilig, formulierReis, contact, gsmMenu, eigen };
