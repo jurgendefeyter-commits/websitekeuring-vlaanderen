@@ -105,9 +105,12 @@ ul.ticks li::before{content:"";position:absolute;left:2px;top:.45em;width:12px;h
 .term b{font-size:clamp(24px,2.6vw,30px);letter-spacing:-.01em;line-height:1.1}.term span{color:var(--mute);font-size:15.5px;max-width:70ch}
 footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 .more{font-size:15px;color:var(--mute);margin-top:18px;max-width:none}.more a{color:var(--acc-ink)}
+.morelink{display:inline-block;line-height:1.45;margin-top:20px;padding:10px 16px;background:var(--card);border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:15px;text-decoration:none}
+.morelink b{font-weight:600;color:var(--acc-ink)}.morelink i{font-style:normal;color:var(--acc);display:inline-block;margin-left:8px;transition:transform .15s}
+.morelink:hover{border-color:var(--acc)}.morelink:hover i{transform:translateX(3px)}
 @media(max-width:960px){.hero,.order,.about,.why{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.checks{grid-template-columns:repeat(2,minmax(0,1fr))}.get,.steps{grid-template-columns:1fr}}
 @media(max-width:860px){.dl{grid-template-columns:1fr}}
-@media(max-width:560px){.dl a.doc{grid-template-columns:96px minmax(0,1fr)}.dl img{width:96px;height:96px}.checks{grid-template-columns:1fr}.cat{grid-template-columns:92px minmax(0,1fr) 30px}}
+@media(max-width:560px){.morelink{border-radius:12px}.dl a.doc{grid-template-columns:96px minmax(0,1fr)}.dl img{width:96px;height:96px}.checks{grid-template-columns:1fr}.cat{grid-template-columns:92px minmax(0,1fr) 30px}}
 </style></head><body>
 <header><div class="w"><a class="logo" href="/"><picture><source srcset="/img/logo-licht.png" media="(prefers-color-scheme: dark)"><img src="/img/logo.png" alt="websitekeuring.vlaanderen" width="225" height="44"></picture></a><nav style="display:flex;gap:20px;flex-wrap:wrap"><a class="small" href="#voorbeeld">Voorbeeldrapport</a><a class="small" href="#aanvragen">Rapport aanvragen</a></nav></div></header>
 
@@ -153,7 +156,7 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <h2>Wat ik nakijk</h2>
 <p>Dezelfde vijf onderdelen staan op uw rapport, elk met een score en een korte uitleg.</p>
 <div class="checks" id="checks"></div>
-<p class="more">Hoe ik test, met voorbeelden van fouten: <a href="/website-laten-testen/">website laten testen</a>.</p>
+<a class="morelink" href="/website-laten-testen/">Hoe ik test, met voorbeelden van fouten: <b>website laten testen</b><i aria-hidden="true">→</i></a>
 </div></section>
 
 <section class="dark" id="wie"><div class="w">
