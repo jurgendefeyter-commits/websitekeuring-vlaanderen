@@ -48,6 +48,7 @@ ${stappen([
 <div class="box"><p><b>Ik pas zelf niets aan aan uw website.</b> Ik test en rapporteer. Herstellen doet uw webbouwer of hostingpartij, met het technische rapport als takenlijst.</p></div>`, 'tight'),
   ].join('\n'),
   faq: [
+    ['Wat is het verschil met een gratis online SEO-scan?', 'Een online scan geeft u in enkele seconden een automatische score, meestal alleen voor vindbaarheid. Dat is nuttig, maar het zegt niet of uw website ook werkt. Ik test of bezoekers kunnen doen waarvoor ze komen: formulieren, knoppen, links en de werking op gsm. Elke melding kijk ik zelf na. Vindbaarheid is één van de vijf onderdelen van de keuring. En omdat ik geen websites bouw en geen herstellingen verkoop, heb ik er geen enkel belang bij dat uw score laag uitvalt.'],
     ['Moet ik iets installeren of een login geven?', 'Neen. Ik test uw website zoals een bezoeker ze ziet, van buitenaf. U hoeft geen plugin te installeren en geen wachtwoord te geven.'],
     ['Worden mijn formulieren echt verstuurd?', 'Neen. De keuringstool blokkeert elk verzoek dat gegevens zou versturen. Ik test bijvoorbeeld wel of een leeg formulier geweigerd wordt, maar er komt geen aanvraag bij u binnen.'],
     ['Hoe lang duurt het?', 'U krijgt de samenvatting en het technische rapport binnen 5 werkdagen nadat ik uw aanvraag bevestig.'],
