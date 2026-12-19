@@ -91,6 +91,8 @@ Een keuring duurt meestal 2 tot 10 minuten. De uitkomst staat in `runs/<domein>/
 
 Toont de terminal `!! DEZELFDE DAG MELDEN`, dan is er iets ernstigs gevonden (bijvoorbeeld een plugin met een ernstig lek of een leesbare geheime sleutel). Bel of mail de eigenaar dezelfde dag; wacht niet op het rapport.
 
+**API-inventaris:** achteraan het technische rapport staat een bijlage met alle koppelingen (API's) die de site zelf gebruikt. De kolom "Openbaar bedoeld?" staat meestal op "te bevestigen": vraag de eigenaar of de webbouwer om dat aan te vullen. Een melding "Koppeling toont mogelijk persoonsgegevens" is een aanwijzing; kijk eerst of de gegevens ook gewoon op de pagina staan voor je ze als lek meldt. De tool bewaart alleen veldnamen en aantallen, nooit de gegevens zelf.
+
 **Herkeuring:** voer dezelfde opdracht later opnieuw uit voor hetzelfde domein. De tool vergelijkt dan automatisch met de vorige keuring in `runs/` en toont wat hersteld, open of nieuw is. Verwijder of verplaats de map `runs/<domein>` dus niet tussen keuring en herkeuring.
 
 ## 5. Uitproberen met de testsite
