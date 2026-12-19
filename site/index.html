@@ -217,7 +217,7 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <label>Uw e-mailadres<input type="email" name="email" autocomplete="email" required></label>
 <label>Wat is voor u het belangrijkst? <small>Optioneel</small><textarea name="opmerking" placeholder="Bijvoorbeeld: het contactformulier en de reservatiepagina"></textarea></label>
 <label class="chk"><input type="checkbox" name="toestemming" required><span>Ik ben eigenaar van deze website of mag erover beslissen, en ik geef toestemming om ze te keuren.</span></label>
-<label class="chk"><input type="checkbox" name="akkoord" required><span>Ik begrijp dat het rapport gratis is en geen veiligheidsgarantie geeft.</span></label>
+<label class="chk"><input type="checkbox" name="akkoord" required><span>Ik begrijp dat de keuring gratis en informatief is, en geen garantie geeft dat mijn website veilig of foutloos is.</span></label>
 <input type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
 <p class="priv">Uw gegevens gebruik ik alleen om uw aanvraag te behandelen. Lees meer in de <a href="privacy.html">privacyverklaring</a>.</p>
 <div class="msg" id="m" role="status"></div>
@@ -226,7 +226,7 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 </div></section>
 </main>
 
-<footer><div class="w">Websitekeuring is een onafhankelijk initiatief rond digitale kwaliteitscontrole. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. Een melding in het rapport is geen bewijs van een beveiligingslek, en het rapport geeft geen veiligheidsgarantie. <a href="/website-laten-testen/" style="color:inherit">Website laten testen</a> · <a href="privacy.html" style="color:inherit">Privacyverklaring</a></div></footer>
+<footer><div class="w">Websitekeuring is een onafhankelijk initiatief rond digitale kwaliteitscontrole. Ik meld problemen en verbeterpunten, maar voer geen herstellingen uit. Het is geen dienst van de Vlaamse overheid en geen officiële of wettelijke keuring. De keuring is informatief: een melding is geen bewijs van een beveiligingslek, en het rapport geeft geen garantie dat een website veilig of foutloos is. Ik keur een website alleen met toestemming van de eigenaar. Beslissingen op basis van het rapport neemt u zelf; ik ben daarvoor niet aansprakelijk. <a href="/website-laten-testen/" style="color:inherit">Website laten testen</a> · <a href="privacy.html" style="color:inherit">Privacyverklaring</a></div></footer>
 
 <script>{
 // Contactadres, zichtbaar op de pagina.
@@ -255,7 +255,7 @@ f.addEventListener('submit',e=>{
   fetch('https://api.web3forms.com/submit',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
     body:JSON.stringify({access_key:WEB3FORMS_KEY,subject:'Aanvraag gratis websiterapport: '+d.website,from_name:'websitekeuring.vlaanderen',replyto:d.email,
       Website:d.website,Naam:d.naam,'E-mail':d.email,Belangrijkst:d.opmerking||'-',
-      Toestemming:'Eigenaar of mag beslissen, geeft toestemming om te keuren',Akkoord:'Gratis rapport, geen veiligheidsgarantie',botcheck:d.botcheck||''})})
+      Toestemming:'Eigenaar of mag beslissen, geeft toestemming om te keuren',Akkoord:'Gratis en informatief, geen garantie op veilig of foutloos',botcheck:d.botcheck||''})})
   .then(r=>r.json()).then(j=>{
     if(!j.success)throw new Error(j.message);
     f.reset();say('Bedankt! Uw aanvraag is verstuurd. U krijgt binnenkort een bevestiging per e-mail.','ok');
