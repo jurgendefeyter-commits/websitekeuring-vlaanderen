@@ -4,6 +4,7 @@ const { chromium, request: pwRequest } = require('playwright');
 const tls = require('tls');
 const apiLog = require('./api');
 const { herkenDiensten } = require('./sitetype');
+const wettelijk = require('./wettelijk');
 
 const UA = 'Websitekeuring-demo/0.1 (+toestemming eigenaar)';
 // Webshop-veiligheid: links die iets in een mandje leggen, afrekenen, inloggen of uitloggen worden niet gevolgd.
@@ -89,6 +90,8 @@ async function scan(startUrl, opts = {}) {
   const sitemapReport = [];
   const sitemap = (await sitemapUrls(api, origin, robots.sitemaps, sitemapReport)).map(sameSite).filter((u) => { try { return allowed(u); } catch { return false; } });
   const seen = new Set([normalize(startUrl), ...sitemap.map((u) => normalize(u)).filter(Boolean)]); const queue = [...seen];
+  // Privacy-, voorwaarden- en retourpagina's uit de sitemap meteen na de startpagina bekijken.
+  { const jur = queue.slice(1).filter((u) => wettelijk.isJuridischeLink('', u)); queue.splice(1, queue.length, ...jur, ...queue.slice(1).filter((u) => !jur.includes(u))); }
   const sectionCap = opts.sectionCap || 25; const sectionCount = new Map(); const skippedBySection = new Map();
   const linkRefs = new Map(); // doel -> [{from, text}]
   const pages = [];
@@ -101,7 +104,7 @@ async function scan(startUrl, opts = {}) {
   while (queue.length && pages.length < maxPages) {
     const url = queue.shift();
     const page = await context.newPage();
-    const rec = { url, consoleErrors: [], pageErrors: [], failedResources: [], mixedContent: [], api: [], externeApi: [] };
+    const rec = { url, consoleErrors: [], pageErrors: [], failedResources: [], mixedContent: [], api: [], externeApi: [], derden: [], derdenFout: [] };
     const apiReads = []; // API-antwoorden die de browser zelf opvraagt: alleen veldnamen bewaren, geen waarden
     page.on('console', (m) => { if (m.type() === 'error') rec.consoleErrors.push(m.text().slice(0, 300)); });
     page.on('pageerror', (e) => rec.pageErrors.push(String(e.message).slice(0, 300)));
@@ -115,8 +118,13 @@ async function scan(startUrl, opts = {}) {
         apiReads.push(r.body().then((b) => { if (b.length < 2e6) rec.api.push(apiLog.summarize({ url: r.url(), method: req.method(), status: r.status(), headers: r.headers(), body: b.toString('utf8'), page: url, origin })); }).catch(() => {}));
       }
     });
-    page.on('requestfailed', (req) => { if (!/ERR_ABORTED/.test(req.failure()?.errorText || '')) rec.failedResources.push({ url: req.url(), status: 0, type: req.resourceType(), error: req.failure()?.errorText }); });
+    page.on('requestfailed', (req) => {
+      // Script van een dienst dat niet laadde (bv. geblokkeerd op de meetlocatie): dan is "meet vóór toestemming" niet te beoordelen.
+      { const d = req.method() === 'GET' ? wettelijk.herkenDienst(req.url()) : null; if (d && !d.meet && !rec.derdenFout.includes(d.id)) rec.derdenFout.push(d.id); } if (!/ERR_ABORTED/.test(req.failure()?.errorText || '')) rec.failedResources.push({ url: req.url(), status: 0, type: req.resourceType(), error: req.failure()?.errorText }); });
     page.on('request', (req) => {
+      // Diensten van derden (statistieken, advertenties, video's): alleen welke dienst en of er gegevens vertrokken.
+      // Ook verzoeken die de crawl daarna blokkeert (bv. een POST van een meetscript) tellen: de site probeerde ze te versturen.
+      { const d = wettelijk.herkenDienst(req.url()); if (d && rec.derden.length < 40 && !rec.derden.some((x) => x.id === d.id && x.meet === d.meet)) rec.derden.push(d); }
       if (start.protocol === 'https:' && req.url().startsWith('http://')) rec.mixedContent.push(req.url());
       // Externe diensten die de browser aanroept (kaart, nieuwsbrief, reservatie): alleen dienst en sleutelnamen
       // Scripts alleen als ze een sleutel meekrijgen (bv. een kaart); gewone bibliotheken en lettertypes zijn geen koppeling.
@@ -166,6 +174,8 @@ async function scan(startUrl, opts = {}) {
       if (pages.length === 0) rec.platform = detectPlatform(info.generator + ' ' + info.html);
       Object.assign(rec, { title: info.title, h1: info.h1, images: info.images, forms: info.forms, buttons: info.buttons, hasTel: info.hasTel, hasMail: info.hasMail, words: info.words,
         bodyClass: info.bodyClass, iframes: info.iframes, ctas: info.ctas.map((x) => ({ text: x.text, href: normalize(x.href, url) })), kernwoorden: info.kernwoorden, diensten: herkenDiensten(info.html + ' ' + info.iframes.join(' ') + ' ' + info.bodyClass) });
+      // Privacy en wettelijke vermeldingen: links, ondernemingsnummer, adres, cookiebanner, toegankelijkheid (alleen lezen).
+      if (rec.status < 400) rec.wet = await page.evaluate(wettelijk.paginaSignalen).catch(() => null);
       rec.navLinks = info.links.filter((l) => l.nav).map((l) => ({ href: normalize(l.href), text: l.text })).filter((l) => l.href);
       rec.links = [];
       // Links op een foutpagina (404, 500) worden niet gevolgd: die horen niet bij de echte site.
@@ -174,8 +184,11 @@ async function scan(startUrl, opts = {}) {
         rec.links.push(n);
         if (!linkRefs.has(n)) linkRefs.set(n, []);
         if (linkRefs.get(n).length < 5) linkRefs.get(n).push({ from: url, text: l.text });
+        if (seen.has(n) && wettelijk.isJuridischeLink(l.text, n)) { const i = queue.indexOf(n); if (i > 0) { queue.splice(i, 1); queue.unshift(n); } }
         if (!seen.has(n) && allowed(n)) {
           seen.add(n);
+          // Privacy-, voorwaarden- en retourpagina's eerst bekijken, zodat ze ook bij een kleine paginalimiet in de keuring zitten.
+          if (wettelijk.isJuridischeLink(l.text, n)) { queue.unshift(n); continue; }
           // Steekproef: per sectie (eerste padsegment, bv. /product/) hoogstens sectionCap pagina's.
           const sec = new URL(n).pathname.split('/')[1] || '';
           const cnt = (sectionCount.get(sec) || 0) + 1; sectionCount.set(sec, cnt);
@@ -193,6 +206,8 @@ async function scan(startUrl, opts = {}) {
     await page.close();
     await sleep(delay);
   }
+  // Cookies die de site zette zonder dat er op een banner geklikt werd: alleen naam en domein, nooit de waarde.
+  const cookies = (await context.cookies().catch(() => [])).map((c) => ({ name: c.name, domain: c.domain, sessie: c.expires === -1 }));
   await browser.close();
 
   // Links controleren die niet als pagina zijn bezocht (bestanden, externe links, pagina's boven de limiet).
@@ -233,8 +248,10 @@ async function scan(startUrl, opts = {}) {
   }
   await api.dispose();
 
-  return { startUrl, origin, scannedAt: new Date().toISOString(), maxPages, robotsDisallow: disallow,
-    sitemapCount: sitemap.length, sitemaps: sitemapReport, steekproef: Object.fromEntries(skippedBySection), sectionCap, platform: pages[0]?.platform || null, taskPages: [...taskPages], pages, linkChecks, nietGecontroleerdeLinks, cert, httpsRedirect, truncated: queue.length > 0, queued: queue.length };
+  const result = { startUrl, origin, scannedAt: new Date().toISOString(), maxPages, robotsDisallow: disallow,
+    sitemapCount: sitemap.length, sitemaps: sitemapReport, steekproef: Object.fromEntries(skippedBySection), sectionCap, platform: pages[0]?.platform || null, taskPages: [...taskPages], pages, linkChecks, nietGecontroleerdeLinks, cert, httpsRedirect, truncated: queue.length > 0, queued: queue.length, cookies };
+  result.wettelijk = wettelijk.analyseer(result);
+  return result;
 }
 
 module.exports = { scan };

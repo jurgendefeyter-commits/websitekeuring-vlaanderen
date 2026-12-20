@@ -13,11 +13,18 @@ const hostDirVan = (url) => path.join(ROOT, 'runs', new URL(url).host.replace(/[
 const vorigeRun = (hostDir, behalve) => (fs.existsSync(hostDir) ? fs.readdirSync(hostDir).filter((d) => d !== behalve && fs.existsSync(path.join(hostDir, d, 'bevindingen.json'))).sort().pop() : null);
 
 async function writeSummary(runDir, data) {
-  const { html, scores } = renderSummary(data);
-  fs.writeFileSync(path.join(runDir, 'samenvatting.html'), html);
-  fs.writeFileSync(path.join(runDir, 'scores.json'), JSON.stringify(scores, null, 2));
   const { chromium } = require('playwright'); const b = await chromium.launch();
-  const p = await b.newPage(); await p.goto(pathToFileURL(path.resolve(runDir, 'samenvatting.html')).href);
+  const p = await b.newPage();
+  // De samenvatting moet op één A4 passen. Past ze niet, dan komen er minder punten apart in de tabel
+  // (de rest staat samen op de laatste regel en volledig in het technische rapport).
+  for (let max = 5; max >= 2; max--) {
+    const { html, scores } = renderSummary({ ...data, maxActies: max });
+    fs.writeFileSync(path.join(runDir, 'samenvatting.html'), html);
+    fs.writeFileSync(path.join(runDir, 'scores.json'), JSON.stringify(scores, null, 2));
+    await p.goto(pathToFileURL(path.resolve(runDir, 'samenvatting.html')).href);
+    const teVeel = await p.evaluate(() => { const pg = document.querySelector('.page'); return pg.scrollHeight - pg.clientHeight; });
+    if (teVeel <= 0) break;
+  }
   await p.pdf({ path: path.join(runDir, 'samenvatting.pdf'), format: 'A4', printBackground: true, pageRanges: '1', displayHeaderFooter: false }); await b.close();
 }
 
@@ -78,12 +85,14 @@ async function runKeuring(url, o = {}) {
   fs.writeFileSync(path.join(runDir, 'bevindingen.json'), JSON.stringify(findings, null, 2));
   const prevFindings = previous ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'bevindingen.json'), 'utf8')) : null;
   const prevScan = previous ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'scan.json'), 'utf8')) : null;
-  const compared = compare(findings, prevFindings, { veilig });
+  // De vorige keuring kende het blok Privacy en wettelijk nog niet: die meldingen zijn dan niet "nieuw".
+  const compared = compare(findings, prevFindings, { veilig, nieuweControles: prevScan && !prevScan.wettelijk ? /^wet\|/ : null });
   if (compared.overgeslagen?.length) console.log(`   ${compared.overgeslagen.length} meldingen van de vorige keuring zijn in de veilige versie niet opnieuw gecontroleerd.`);
   fs.writeFileSync(path.join(runDir, 'rapport.html'), renderReport({ scan: result, cases, tests, compared, previousRun: prevScan?.scannedAt, unchecked: findings.unchecked, vorigeModus: prevScan ? (prevScan.modus || 'uitgebreid') : null }));
   // Een score van een andere versie (veilig of uitgebreid) is niet vergelijkbaar.
   const zelfdeModus = prevScan && (prevScan.modus || 'uitgebreid') === modus;
-  const prevScores = zelfdeModus && fs.existsSync(path.join(hostDir, previous, 'scores.json')) ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'scores.json'), 'utf8')) : null;
+  // Scores van voor het blok Privacy en wettelijk gebruikten andere gewichten: dan geen verschil tonen.
+  const prevScores = zelfdeModus && prevScan.wettelijk && fs.existsSync(path.join(hostDir, previous, 'scores.json')) ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'scores.json'), 'utf8')) : null;
   await writeSummary(runDir, { scan: result, findings, tests, cases, previousScores: prevScores });
   await writeReportPdf(runDir);
   console.log(`\nKlaar. ${findings.length} bevindingen${previous ? `, ${compared.fixed.length} hersteld sinds vorige keuring` : ''}.`);

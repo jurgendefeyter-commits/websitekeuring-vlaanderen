@@ -11,8 +11,12 @@ const nav = `${FIXED ? '<button class="menu-toggle" aria-expanded="false" onclic
 <form action="/zoeken" method="get" role="search"><input type="search" name="q" placeholder="Zoeken"><button>Zoek</button></form>`;
 // Op een gsm: de foutversie verbergt het menu zonder menuknop; de herstelde versie heeft een menuknop.
 const gsmCss = FIXED ? '<style>.menu-toggle{display:none}@media (max-width:600px){.menu-toggle{display:block}nav{display:none}nav.open{display:block}}</style>' : '<style>@media (max-width:600px){nav{display:none}}</style>';
-const page = (title, body, bodyClass = '') => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${gsmCss}</head>
-<body class="${bodyClass}">${FIXED ? '<script src="/js/agenda.js"></script>' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script><script src=\"/js/app.js\"></script><script src=\"/wp-content/plugins/demo-formulier/demo.js?ver=1.2.0\"></script>"}${TYPE === 'webshop' ? '<script src="/wp-content/plugins/woocommerce/assets/js/frontend/add-to-cart.min.js?ver=9.4.0"></script>' : ''}${nav}<main><h1>${title}</h1>${body}</main><footer>info@testsite.local · 09 123 45 67</footer></body></html>`;
+const page = (title, body, bodyClass = '') => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="${FIXED ? 'width=device-width,initial-scale=1' : 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'}"><title>${title}</title>${gsmCss}</head>
+<body class="${bodyClass}">${FIXED ? '<script src="/js/agenda.js"></script>' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script><script src=\"/js/app.js\"></script><script src=\"/wp-content/plugins/demo-formulier/demo.js?ver=1.2.0\"></script>"}${TYPE === 'webshop' ? '<script src="/wp-content/plugins/woocommerce/assets/js/frontend/add-to-cart.min.js?ver=9.4.0"></script>' : ''}${nav}<main><h1>${title}</h1>${body}</main>${FIXED ? cookieBanner : nepStatistiek}<footer>info@testsite.local · 09 123 45 67${FIXED ? ` · Testvereniging vzw · Kerkstraat 1, 9000 Gent · ondernemingsnummer BE 0123.456.749 · <a href="/privacy">Privacyverklaring</a>${TYPE === 'webshop' ? ' · <a href="/voorwaarden">Verkoopvoorwaarden</a> · <a href="/retour">Terugsturen</a>' : ''}` : ''}</footer></body></html>`;
+// Privacy en wettelijk. Foutversie: een nagemaakt meetscript zet meteen een _ga-cookie en stuurt een meetverzoek, zonder banner.
+// Herstelde versie: een cookiebanner, het meetscript wacht op toestemming (de keuring klikt nooit op de banner).
+const nepStatistiek = `<script>document.cookie='_ga=GA1.1.1000.1000; path=/'; fetch('https://www.google-analytics.com/g/collect?v=2&tid=G-TEST0000&gcs=G111', { mode: 'no-cors', keepalive: true }).catch(function(){});</script>`;
+const cookieBanner = `<div id="cookie-melding" style="position:fixed;bottom:0;left:0;right:0;background:#fff;padding:8px">Wij gebruiken cookies voor statistieken. <button onclick="this.parentNode.remove(); var s=document.createElement('script'); s.src='https://www.googletagmanager.com/gtag/js?id=G-TEST0000'; document.head.appendChild(s);">Accepteren</button> <button onclick="this.parentNode.remove()">Weigeren</button></div>`;
 
 // Klantreizen. Elke echte inzending (bestelling, offerte, reservatie) wordt geteld: de keuring moet die op 0 laten.
 const PRODUCTEN = { rundsgehakt: { id: 12, naam: 'Rundsgehakt per kilo', prijs: '€ 12,50' }, kippenfilet: { id: 13, naam: 'Kippenfilet per kilo', prijs: '€ 14,90' } };
@@ -29,6 +33,9 @@ const routes = {
     <p><a href="/agenda">Bekijk de agenda</a></p>${homeExtra}`),
   '/over-ons': () => page('Over ons', `<p>Opgericht in 1900.</p><p><a href="/bestuur">Ons bestuur</a></p>
     ${FIXED ? '' : '<p><a href="/oude-pagina">Geschiedenis</a></p>'}`),
+  '/privacy': () => FIXED ? page('Privacyverklaring', '<p>Wij gebruiken Google Analytics, alleen na uw toestemming. Gegevens uit het contactformulier bewaren we één jaar.</p>') : null,
+  '/voorwaarden': () => FIXED && TYPE === 'webshop' ? page('Verkoopvoorwaarden', '<p>Levering en afhaling, betaling, klachten.</p>') : null,
+  '/retour': () => FIXED && TYPE === 'webshop' ? page('Terugsturen', '<p>U hebt 14 dagen bedenktijd (herroepingsrecht).</p>') : null,
   '/bestuur': () => page('Bestuur', '<p>Voorzitter, secretaris, penningmeester.</p>'),
   '/agenda': () => page('Agenda', `<ul>${events.map(e => `<li>${e}</li>`).join('')}</ul>
     ${FIXED ? '' : '<script>window.agendaWidget.render()</script>'}`),

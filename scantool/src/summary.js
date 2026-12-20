@@ -2,13 +2,16 @@
 // en per probleem een advies en wie het moet oplossen.
 
 const fs = require('fs'); const path = require('path');
+const wettelijk = require('./wettelijk');
 const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')).toString('base64');
 const CATS = [
-  { id: 'veiligheid', naam: 'Veiligheid en security', gewicht: 35, uitleg: 'Is de site beveiligd volgens de gangbare afspraken?' },
+  // Gewichten sinds het blok Privacy en wettelijk (december 2026): de 10 punten komen van Veiligheid (-5), Snelheid (-2) en Vindbaarheid (-3).
+  { id: 'veiligheid', naam: 'Veiligheid en security', gewicht: 30, uitleg: 'Is de site beveiligd volgens de gangbare afspraken?' },
   { id: 'klant', naam: 'Klantcontact en aanvragen', gewicht: 25, uitleg: 'Kunnen klanten u bereiken en werken uw formulieren?' },
   { id: 'werking', naam: 'Werking en betrouwbaarheid', gewicht: 20, uitleg: 'Werken pagina\'s, links en onderdelen zonder fouten?' },
-  { id: 'snelheid', naam: 'Snelheid', gewicht: 10, uitleg: 'Laden de pagina\'s vlot genoeg?' },
-  { id: 'vindbaarheid', naam: 'Vindbaarheid', gewicht: 10, uitleg: 'Vinden zoekmachines al uw pagina\'s?' },
+  { id: 'privacy', naam: 'Privacy en wettelijke info', gewicht: 10, uitleg: 'Vraagt de site toestemming en staat de verplichte info erop?' },
+  { id: 'snelheid', naam: 'Snelheid', gewicht: 8, uitleg: 'Laden de pagina\'s vlot genoeg?' },
+  { id: 'vindbaarheid', naam: 'Vindbaarheid', gewicht: 7, uitleg: 'Vinden zoekmachines al uw pagina\'s?' },
 ];
 // Plafond: een ernstig veiligheidsprobleem begrenst de totaalscore, zodat het rapport nooit groen kan zijn.
 const PLAFOND_VEILIGHEID_HOOG = 60;   // minstens één veiligheidsprobleem met hoge prioriteit
@@ -43,6 +46,7 @@ const aftrek = (f) => (AFTREK[f.prioriteit] || 5) * (f.zekerheid === 'aanwijzing
 function rule(f, platform) {
   const k = f.key;
   const hosted = !!platform?.gehost;
+  if (k.startsWith('wet|')) return wettelijk.regel(f);
   if (k.startsWith('sec|')) {
     const ADV = { 'php-eol': 'Overstappen naar een ondersteunde PHP-versie (8.3 of nieuwer), na een test door de webbouwer.', 'php-eol-binnenkort': 'De overstap naar een nieuwere PHP-versie inplannen.',
       'versie-headers': 'Versie-informatie in de serverantwoorden verbergen.', 'jquery-oud': 'jQuery en het thema of de plugin die het meebrengt bijwerken.', 'bootstrap-oud': 'Bootstrap bijwerken.',
@@ -135,12 +139,12 @@ function actions(findings, platform) {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const URG = { hoog: ['Eerst', '#9b1c1c', '#fde2e1'], middel: ['Binnenkort', '#8a4b00', '#fdefd8'], laag: ['Later', '#1f4f7a', '#e6eef7'], 'te beoordelen': ['Later', '#1f4f7a', '#e6eef7'] };
 
-function renderSummary({ scan, findings, tests, cases, previousScores }) {
+function renderSummary({ scan, findings, tests, cases, previousScores, maxActies = 5 }) {
   const host = new URL(scan.origin).hostname;
   const sc = scoreSite(findings, tests, cases, scan.platform); const L = label(sc.total);
   const allActs = actions(findings, scan.platform);
-  const acts = allActs.slice(0, 5);
-  const rest = allActs.slice(5);
+  const acts = allActs.slice(0, maxActies);
+  const rest = allActs.slice(maxActies);
   if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: `Nog ${rest.length} kleinere punten: ${rest.map((a) => a.probleem.replace(/\.$/, '').toLowerCase()).slice(0, 3).join('; ')}${rest.length > 3 ? '; …' : ''}.`, advies: 'Zie het technische rapport voor de details per punt.', wie: [...new Set(rest.flatMap((a) => [/webbouwer/i.test(a.wie) && 'Webbouwer', /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && 'Hostingpartij', /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && 'Inhoudsbeheerder', /platform/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
   const secHoog = sc.per.veiligheid.items.some((x) => x.f.prioriteit === 'hoog');
   const date = new Date(scan.scannedAt).toLocaleDateString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long' });
@@ -154,6 +158,11 @@ function renderSummary({ scan, findings, tests, cases, previousScores }) {
   if (scan.httpsRedirect?.ok) good.push('Bezoekers worden naar de beveiligde versie (https) gestuurd');
   if (!findings.some((f) => f.key.startsWith('mixed|'))) good.push('Geen onbeveiligde onderdelen op de pagina\'s');
   if (!findings.some((f) => f.key.startsWith('script|'))) good.push('Geen scriptfouten gevonden');
+  const w = scan.wettelijk;
+  if (w && w.diensten.some((d) => ['statistiek', 'advertentie', 'gedrag'].includes(d.soort)) && !findings.some((f) => f.key === 'wet|volgen-zonder-toestemming')) good.splice(1, 0, 'Statistieken starten pas na toestemming van de bezoeker');
+  if (w?.ondernemingsnummer && w?.privacy && !findings.some((f) => /^wet\|(privacyverklaring|ondernemingsnummer)$/.test(f.key))) good.push('Privacyverklaring en ondernemingsnummer staan op de site');
+  const wo = w ? wettelijk.overzicht(scan, findings) : null;
+  const KLEUR = { 'in orde': '#1c6b3a', 'kan beter': '#b45d00', 'actie nodig': '#9b1c1c', 'n.v.t.': '#6b7386' };
   const R = 42, C = 2 * Math.PI * R;
   const intro = sc.cap !== null || secHoog ? 'Er is een ernstig veiligheidsprobleem dat u best snel laat oplossen.' : sc.total >= 85 ? 'Uw website is in goede staat. Er zijn enkele kleine verbeterpunten.'
     : sc.total >= 65 ? 'Uw website werkt, maar er zijn punten die bezoekers hinderen of het vertrouwen kunnen schaden.'
@@ -166,7 +175,7 @@ function renderSummary({ scan, findings, tests, cases, previousScores }) {
 body{margin:0;font:12.5px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2433;background:#e9ecf1}
 .page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:10mm 15mm 8mm;display:flex;flex-direction:column;overflow:hidden}
 .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1f5f8b;padding-bottom:8px}
-.eyebrow{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#5b6475}h1{margin:2px 0 0;font-size:22px}.meta{color:#5b6475;font-size:11.5px;text-align:right}
+.eyebrow{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#5b6475}h1{margin:2px 0 0;font-size:22px;white-space:nowrap}.meta{color:#5b6475;font-size:11.5px;text-align:right}
 .hero{display:flex;gap:22px;align-items:center;margin:8px 0 4px}.ring{flex:none;width:104px;height:104px;position:relative}
 .ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:31px;line-height:1}.ring span{font-size:11px;color:#5b6475}
 .verdict b{font-size:19px}.verdict p{margin:4px 0 0;font-size:13px;color:#33394a;max-width:120mm}
@@ -194,7 +203,8 @@ img.logo{height:30px;width:auto;display:block;margin-bottom:8px}.foot{margin-top
 <div class="cats">${CATS.map((c) => { const s = sc.per[c.id].score; const l = label(s);
     return `<div class="cat"><div class="n">${c.naam}<span class="ex">${c.uitleg}</span></div><div class="bar"><i style="width:${s}%;background:${l.c}"></i></div>
 <div class="s" style="color:${l.c}">${s}${sc.partial.has(c.id) ? '*' : ''}</div></div>${c.id === 'veiligheid' ? `<div class="subs">${SUB.map((x) => { const v = sc.per.veiligheid.subs[x.id].licht;
-      return `<span><i style="background:${v.c}"></i>${x.naam}: <b style="color:${v.c}">${v.t}</b></span>`; }).join('')}</div>` : ''}`; }).join('')}</div>
+      return `<span><i style="background:${v.c}"></i>${x.naam}: <b style="color:${v.c}">${v.t}</b></span>`; }).join('')}</div>` : ''}${c.id === 'privacy' && wo ? `<div class="subs">${(() => { const aandacht = wo.onderdelen.filter((x) => !x.nvt && x.toestand !== 'in orde'); const goed = wo.onderdelen.filter((x) => !x.nvt && x.toestand === 'in orde');
+      return aandacht.map((x) => `<span><i style="background:${KLEUR[x.toestand]}"></i>${x.naam}: <b style="color:${KLEUR[x.toestand]}">${x.toestand}</b></span>`).join('') + (goed.length ? `<span><i style="background:${KLEUR['in orde']}"></i>${aandacht.length ? 'Overige' : 'Alle'} onderdelen: <b style="color:${KLEUR['in orde']}">in orde</b></span>` : ''); })()}</div>` : ''}`; }).join('')}</div>
 
 ${good.length ? `<h2>Wat goed is</h2><ul class="good">${good.slice(0, 4).map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
 
