@@ -13,6 +13,7 @@ De tool heeft twee versies. Je kiest bij het opstarten:
 | Leeg formulier indienen om te zien of het geweigerd wordt | nee | ja |
 | Webshop: één product in het mandje leggen | nee: alleen kijken of de bestelknop, het mandje en de kassa werken | ja |
 | Zoeken, formulieren invullen zonder te versturen, menu op gsm | ja | ja |
+| Links naar andere websites openen om te zien of ze nog naar de bedoelde site leiden (één pagina per domein, hoogstens 30) | ja | ja |
 
 Gebruik de veilige versie zolang je geen beroepsaansprakelijkheidsverzekering hebt, of als de eigenaar alleen mondeling toestemming gaf. De uitgebreide versie alleen met schriftelijke toestemming. Wat de veilige versie niet controleert, staat in het rapport onder "Niet gecontroleerd".
 
@@ -211,6 +212,8 @@ Een keuring duurt meestal 2 tot 10 minuten. De uitkomst staat in `runs/<domein>/
 - `samenvatting.pdf`: één pagina voor de zaakvoerder
 - `rapport.pdf` en `rapport.html`: het technische rapport voor de webdeveloper
 - `bevindingen.json`, `scores.json`, `scan.json`, `testcases.json`: ruwe gegevens
+
+**Links naar andere websites:** de tool opent per extern domein één gelinkte pagina, zoals een bezoeker die op de link klikt (zonder afbeeldingen, zonder iets aan te klikken). Leidt de link naar een pornosite, een gok- of spamsite (meestal een vervallen domeinnaam die iemand anders opkocht), dan is dat Very High: dezelfde dag melden. Een domeinnaam die te koop staat is Medium; een omleiding naar een andere website is een aanwijzing om na te kijken. Van een ongepaste pagina bewaart de tool alleen de gevonden kenmerken, nooit de tekst of de titel. Facebook, Instagram, LinkedIn, YouTube en andere grote platformen worden overgeslagen.
 
 Toont de terminal `!! DEZELFDE DAG MELDEN`, dan is er iets ernstigs gevonden (bijvoorbeeld een plugin met een ernstig lek of een leesbare geheime sleutel). Bel of mail de eigenaar dezelfde dag; wacht niet op het rapport.
 

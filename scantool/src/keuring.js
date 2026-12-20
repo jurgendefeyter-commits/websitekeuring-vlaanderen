@@ -50,13 +50,15 @@ async function runKeuring(url, o = {}) {
   console.log(`1/5 Scan van ${url}`);
   const result = await scan(url, { maxPages: o.maxPages || (veilig ? 50 : 100), external: veilig ? false : !!o.extern, delayMs: o.vertraging ?? (veilig ? 1000 : 300), sectionCap: o.perSectie || (veilig ? 10 : 25),
     maxLinkChecks: veilig ? 100 : null,
+    onFase: (t) => console.log(`   ${t}`), onExterneLink: (l) => console.log(`   [extern] ${l.oordeel}${['ongepast', 'geparkeerd', 'ander-domein'].includes(l.oordeel) ? ' !' : ''} ${l.doel}`),
     onPage: (p, n, q) => console.log(`   [${n}] ${p.status || 'fout'} ${p.loadMs}ms ${p.url}${q ? ` (nog ${q} in wachtrij)` : ''}`) });
   console.log('   Passieve securitycontroles');
   result.modus = modus;
   result.security = await security(result, { veilig });
   result.security.meldingen.forEach((m) => console.log(`   [${m.ernst}] ${m.titel}`));
-  const dringend = result.security.meldingen.filter((m) => m.dringend);
-  if (dringend.length) console.log(`\n   !! DEZELFDE DAG MELDEN aan de eigenaar (niet wachten op het rapport):\n${dringend.map((m) => `      - ${m.titel}`).join('\n')}\n`);
+  const dringend = [...result.security.meldingen.filter((m) => m.dringend).map((m) => m.titel),
+    ...(result.externeLinks?.links || []).filter((l) => l.oordeel === 'ongepast').map((l) => `Link naar ${l.doel} leidt naar ${l.naam} (vanaf ${l.refs[0]?.from})`)];
+  if (dringend.length) console.log(`\n   !! DEZELFDE DAG MELDEN aan de eigenaar (niet wachten op het rapport):\n${dringend.map((t) => `      - ${t}`).join('\n')}\n`);
 
   console.log('2/5 Sitetype en testcases');
   const stAuto = sitetype(result);
