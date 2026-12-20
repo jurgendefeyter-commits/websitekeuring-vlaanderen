@@ -16,7 +16,7 @@ test('Magento: "image/" is geen spoor van Magento', () => {
   assert.deepStrictEqual(herkenDiensten('https://shop.be/js/mage/cookies.js https://shop.be/skin/frontend/default/x.css'), ['Magento']);
 });
 
-test('epic.blue: B2B-site met "Request a demo" is een vitrinesite', () => {
+test('epic.blue: B2B-site met "Request a demo" is een company website', () => {
   const html = 'https://epic.blue/favicon.ico image/png https://epic.blue/assets/image/hero.jpg https://js-agent.newrelic.com/nr.js';
   const st = sitetype({ pages: [pg({ diensten: herkenDiensten(html), ctas: [{ text: 'Request a demo', href: 'https://epic.blue/#demo' }] }), pg({ url: 'https://epic.blue/contact' })] });
   assert.strictEqual(st.type, 'vitrine'); assert.deepStrictEqual(st.mogelijk, []);
@@ -47,7 +47,7 @@ test('webshopregels alleen voor een webshop die aan consumenten verkoopt', () =>
   assert.deepStrictEqual(verkoop(scanVan({ type: 'webshop', ook: [], doelgroep: 'bedrijven' })), []);
   assert.deepStrictEqual(verkoop(scanVan({ type: 'vitrine', ook: [] })), []);
   assert.strictEqual(verkooptAanConsumenten({ type: 'offerte', ook: ['webshop'] }), true);
-  assert.strictEqual(typeNaam({ type: 'webshop', naam: 'Webshop', doelgroep: 'bedrijven' }), 'Webshop voor bedrijven (B2B)');
+  assert.strictEqual(typeNaam({ type: 'webshop', naam: 'Webshop', doelgroep: 'bedrijven' }), 'Webshop (B2B)');
   // In het overzicht staan de verkoopregels bij een B2B-webshop als "niet van toepassing".
   const s = scanVan({ type: 'webshop', ook: [], doelgroep: 'bedrijven' });
   const o = w.overzicht(s, w.bevindingen(s));

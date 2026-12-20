@@ -1,4 +1,5 @@
-// Sitetype herkennen: webshop, reservaties, offerteaanvragen of een vitrinesite.
+// Sitetype herkennen: webshop, booking website (reservaties), quote request website (offertes) of company website.
+// De namen van de types zijn Engels (op vraag van Jurgen); de uitleg blijft Nederlands.
 // Werkt alleen met wat de scan al las (knoppen, formulieren, ingebedde diensten, kernwoorden).
 // Een site kan meer dan één type hebben (bv. een slager met webshop en afhaling): het sterkste type
 // is het hoofdtype, de andere staan in `ook`.
@@ -32,9 +33,9 @@ function herkenDiensten(tekst) {
 
 const TYPES = {
   webshop: { naam: 'Webshop', uitleg: 'Bezoekers kopen of bestellen producten online.' },
-  reservatie: { naam: 'Reservaties', uitleg: 'Bezoekers reserveren een tafel, afspraak of ticket.' },
-  offerte: { naam: 'Offerteaanvragen', uitleg: 'Bezoekers vragen een prijs of offerte aan.' },
-  vitrine: { naam: 'Vitrinesite', uitleg: 'De site stelt het bedrijf voor; klanten nemen contact op.' },
+  reservatie: { naam: 'Booking website', uitleg: 'Bezoekers reserveren een tafel, afspraak of ticket.' },
+  offerte: { naam: 'Quote request website', uitleg: 'Bezoekers vragen een prijs of offerte aan.' },
+  vitrine: { naam: 'Company website', uitleg: 'De site stelt het bedrijf voor; klanten nemen contact op.' },
 };
 
 const RE = {
@@ -92,8 +93,8 @@ function sitetype(scan) {
 // Naam van het sitetype zoals het in de rapporten staat, met de doelgroep als die gekend is.
 function typeNaam(st) {
   if (!st) return '';
-  if (st.type === 'webshop' && st.doelgroep === 'bedrijven') return 'Webshop voor bedrijven (B2B)';
-  if (st.type === 'webshop' && st.doelgroep === 'consumenten') return 'Webshop voor consumenten';
+  if (st.type === 'webshop' && st.doelgroep === 'bedrijven') return 'Webshop (B2B)';
+  if (st.type === 'webshop' && st.doelgroep === 'consumenten') return 'Webshop (B2C)';
   return st.naam;
 }
 // Hoe zeker het sitetype is: bevestigd door de keurder, of alleen door de tool herkend.

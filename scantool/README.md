@@ -3,7 +3,7 @@
 Een eenvoudige, werkende demo van de Websitekeuring uit de conceptnota:
 
 1. **Scan**: vindt alle pagina's van een site (sitemap.xml + interne links, respecteert robots.txt) en controleert per pagina de HTTP-status, dode links, ontbrekende afbeeldingen, scriptfouten, laadtijd, gemengde inhoud, beveiligingsheaders, certificaat en de doorverwijzing naar https.
-2. **Sitetype** (`src/sitetype.js`): herkent webshop, reservaties, offerteaanvragen of vitrinesite aan ingebedde diensten (WooCommerce, Shopify, Zenchef, Calendly ...), productformulieren, knoppen en kernwoorden.
+2. **Sitetype** (`src/sitetype.js`): herkent webshop, booking website (reservaties), quote request website (offertes) of company website aan ingebedde diensten (WooCommerce, Shopify, Zenchef, Calendly ...), productformulieren, knoppen en kernwoorden.
 3. **Testcases** (`src/identify.js`, `src/klantreizen.js`): de basiscases (menu, formulieren, zoeken, contactgegevens) plus vaste klantreizen per sitetype, zoals product in het mandje tot vlak vóór betalen, of een offerteformulier invullen tot vlak vóór verzenden.
 4. **Goedkeuren** (`src/goedkeuren.js`): de keurder vinkt aan of uit, corrigeert het sitetype en voegt eigen testcases toe. De keuze wordt per site bewaard voor de herkeuring.
 5. **Playwright-tests** (`tests/keuring.spec.js`, `tests/klantreizen.js`).

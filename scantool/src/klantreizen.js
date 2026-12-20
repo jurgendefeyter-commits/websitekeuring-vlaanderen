@@ -78,8 +78,8 @@ function klantreizen(scan, st, { zoekForm, veilig = false } = {}) {
   // Voor elke site: contact vinden vanaf de startpagina en het menu op een gsm.
   const contact = (home?.navLinks || []).find((l) => /contact/i.test(l.text + ' ' + l.href));
   if (st.type === 'vitrine' && contact) add('contact', { pagina: home.url, sleutelExtra: contact.href.replace(origin, ''),
-    titel: 'Klantreis vitrinesite: bezoeker vindt via het menu hoe u te bereiken bent', goed: 'Via het menu vinden bezoekers hoe ze u bereiken',
-    waarom: 'Bij een vitrinesite is contact opnemen het doel. De test klikt in het menu op Contact en kijkt of daar een telefoonnummer, e-mailadres of formulier staat.',
+    titel: 'Klantreis company website: bezoeker vindt via het menu hoe u te bereiken bent', goed: 'Via het menu vinden bezoekers hoe ze u bereiken',
+    waarom: 'Bij een company website is contact opnemen het doel. De test klikt in het menu op Contact en kijkt of daar een telefoonnummer, e-mailadres of formulier staat.',
     data: { start: home.url, linkTekst: contact.text, doel: contact.href } });
   if (home && (home.navLinks || []).length) add('gsm-menu', { pagina: home.url, prioriteit: 'middel',
     titel: 'Klantreis gsm: het menu werkt op een smartphone', goed: 'Het menu werkt op een gsm',

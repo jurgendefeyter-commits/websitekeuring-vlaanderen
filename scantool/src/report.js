@@ -5,7 +5,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const fmt = (iso) => new Date(iso).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long', timeStyle: 'short' });
 const badge = (p) => `<span class="b b-${p.replace(' ', '-')}">${esc(p)}</span>`;
 const { scoreSite, SUB, subOf } = require('./summary');
-const { typeNaam, typeZekerheid } = require('./sitetype');
+const { typeNaam, typeZekerheid, TYPES } = require('./sitetype');
 const wettelijk = require('./wettelijk');
 const st = (s) => `<span class="s s-${s}">${esc(s)}</span>`;
 
@@ -41,7 +41,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}img.shot{max-w
 <h1>${esc(new URL(o).hostname)}</h1><div class="meta"><a href="samenvatting.pdf">Samenvatting voor de zaakvoerder (1 pagina, PDF)</a></div><div class="meta">Gecontroleerd op ${fmt(scan.scannedAt)}${previousRun ? ` · vergeleken met keuring van ${fmt(previousRun)}` : ''}</div>
 ${scan.modus === 'veilig' ? `<div class="meta">Veilige versie: alleen gelezen wat een gewone bezoeker ziet, met een trage crawl. Gevoelige adressen, lege formulieren en het winkelmandje werden niet getest; zie "Niet gecontroleerd".${compared.overgeslagen?.length ? ` ${compared.overgeslagen.length} meldingen van de vorige keuring werden niet opnieuw gecontroleerd en tellen niet als hersteld.` : ''}</div>` : ''}
 ${vorigeModus && vorigeModus !== (scan.modus || 'uitgebreid') ? `<div class="meta">Let op: de vorige keuring gebruikte de ${vorigeModus === "veilig" ? "veilige" : "uitgebreide"} versie. De vergelijking is daardoor niet volledig.</div>` : ''}
-${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(typeNaam(scan.sitetype))}</b> (${esc(typeZekerheid(scan.sitetype))})${scan.sitetype.ook?.length ? ` · ook ${esc(scan.sitetype.ook.join(', '))}` : ''} · herkend aan: ${esc(scan.sitetype.signalen.slice(0, 3).join('; '))}</div>` : ''}</header>
+${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(typeNaam(scan.sitetype))}</b> (${esc(typeZekerheid(scan.sitetype))})${scan.sitetype.ook?.length ? ` · ook ${esc(scan.sitetype.ook.map((t) => TYPES[t]?.naam || t).join(', '))}` : ''} · herkend aan: ${esc(scan.sitetype.signalen.slice(0, 3).join('; '))}</div>` : ''}</header>
 
 <div class="cards">
 <div class="card"><div class="v">${scan.pages.length}</div><div class="l">pagina's gescand${scan.truncated ? ` (limiet ${scan.maxPages} bereikt)` : ''}</div></div>
