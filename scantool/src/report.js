@@ -5,6 +5,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const fmt = (iso) => new Date(iso).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long', timeStyle: 'short' });
 const badge = (p) => `<span class="b b-${p.replace(' ', '-')}">${esc(p)}</span>`;
 const { scoreSite, SUB, subOf } = require('./summary');
+const { typeNaam, typeZekerheid } = require('./sitetype');
 const wettelijk = require('./wettelijk');
 const st = (s) => `<span class="s s-${s}">${esc(s)}</span>`;
 
@@ -15,7 +16,7 @@ function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [
   const avg = Math.round(scan.pages.reduce((a, p) => a + (p.loadMs || 0), 0) / Math.max(1, scan.pages.length));
   const auto = cases.filter((c) => c.geautomatiseerd);
   const passed = tests.filter((t) => t.status === 'passed').length; const judged = tests.filter((t) => t.status !== 'skipped').length;
-  const veilig = scoreSite(cur, tests, cases, scan.platform).per.veiligheid; const db = scan.security?.gegevens?.lekkendatabank;
+  const veilig = scoreSite(cur, tests, cases, scan.platform, scan.security?.dekking).per.veiligheid; const db = scan.security?.gegevens?.lekkendatabank;
 
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Websitekeuring ${esc(new URL(o).hostname)}</title><style>
@@ -40,7 +41,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}img.shot{max-w
 <h1>${esc(new URL(o).hostname)}</h1><div class="meta"><a href="samenvatting.pdf">Samenvatting voor de zaakvoerder (1 pagina, PDF)</a></div><div class="meta">Gecontroleerd op ${fmt(scan.scannedAt)}${previousRun ? ` · vergeleken met keuring van ${fmt(previousRun)}` : ''}</div>
 ${scan.modus === 'veilig' ? `<div class="meta">Veilige versie: alleen gelezen wat een gewone bezoeker ziet, met een trage crawl. Gevoelige adressen, lege formulieren en het winkelmandje werden niet getest; zie "Niet gecontroleerd".${compared.overgeslagen?.length ? ` ${compared.overgeslagen.length} meldingen van de vorige keuring werden niet opnieuw gecontroleerd en tellen niet als hersteld.` : ''}</div>` : ''}
 ${vorigeModus && vorigeModus !== (scan.modus || 'uitgebreid') ? `<div class="meta">Let op: de vorige keuring gebruikte de ${vorigeModus === "veilig" ? "veilige" : "uitgebreide"} versie. De vergelijking is daardoor niet volledig.</div>` : ''}
-${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(scan.sitetype.naam)}</b>${scan.sitetype.ook?.length ? ` (ook ${esc(scan.sitetype.ook.join(', '))})` : ''} · ${esc(scan.sitetype.signalen.slice(0, 3).join('; '))}</div>` : ''}</header>
+${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(typeNaam(scan.sitetype))}</b> (${esc(typeZekerheid(scan.sitetype))})${scan.sitetype.ook?.length ? ` · ook ${esc(scan.sitetype.ook.join(', '))}` : ''} · herkend aan: ${esc(scan.sitetype.signalen.slice(0, 3).join('; '))}</div>` : ''}</header>
 
 <div class="cards">
 <div class="card"><div class="v">${scan.pages.length}</div><div class="l">pagina's gescand${scan.truncated ? ` (limiet ${scan.maxPages} bereikt)` : ''}</div></div>
@@ -58,9 +59,9 @@ ${fixed.map((f) => `<tr><td>${badge(f.prioriteit)}</td><td>${esc(f.klant)}</td><
     : '<p class="ok">Binnen de afgesproken controles werden geen problemen gevonden.</p>'}
 
 <h2>Veiligheid per onderdeel</h2>
-<p class="meta">De score Veiligheid (${veilig.score}) is die van het zwakste onderdeel. Een aanwijzing (bv. een versie met een gekend lek, niet uitgeprobeerd) telt voor de helft.</p>
+<p class="meta">De score Veiligheid (${veilig.score ?? 'niet gemeten'}) is die van het zwakste gecontroleerde onderdeel. Een aanwijzing (bv. een versie met een gekend lek, niet uitgeprobeerd) telt voor de helft. Een onderdeel dat niet of maar deels gecontroleerd kon worden en niets opleverde, krijgt geen score: geen meldingen is dan geen bewijs dat alles in orde is.</p>
 <table><tr><th>Onderdeel</th><th>Score</th><th>Toestand</th><th>Meldingen</th></tr>
-${SUB.map((x) => { const v = veilig.subs[x.id]; return `<tr><td>${x.naam}</td><td>${v.score}</td><td style="color:${v.licht.c};font-weight:600">${v.licht.t}</td><td>${v.items.length ? v.items.map((f) => esc(f.titel || f.key)).join('<br>') : '–'}</td></tr>`; }).join('')}</table>
+${SUB.map((x) => { const v = veilig.subs[x.id]; return `<tr><td>${x.naam}</td><td>${v.score ?? '–'}</td><td style="color:${v.licht.c};font-weight:600">${v.licht.t}</td><td>${v.items.length ? v.items.map((f) => esc(f.titel || f.webbouwer || f.key)).join('<br>') : v.dekking === 'beperkt' ? 'Geen meldingen, maar in de veilige versie slechts deels gecontroleerd (zie "Niet gecontroleerd").' : v.dekking === 'niet' ? 'Niet gemeten (zie "Niet gecontroleerd").' : '–'}</td></tr>`; }).join('')}</table>
 
 ${privacySection(scan, cur)}
 

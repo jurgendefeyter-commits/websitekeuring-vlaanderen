@@ -3,6 +3,7 @@
 
 const fs = require('fs'); const path = require('path');
 const wettelijk = require('./wettelijk');
+const { typeNaam } = require('./sitetype');
 const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')).toString('base64');
 const CATS = [
   // Gewichten sinds het blok Privacy en wettelijk (december 2026): de 10 punten komen van Veiligheid (-5), Snelheid (-2) en Vindbaarheid (-3).
@@ -34,8 +35,14 @@ function subOf(k) {
   if (k.startsWith('header|') || k.startsWith('mixed|') || /^sec\|(cookies|formulier-http|api-cors)/.test(k)) return 'browser';
   return 'lekken'; // gevoelige bestanden, mapinhoud, gebruikersnamen, taak- en beheerpagina's, sleutels in code, API
 }
-function licht(sub, score, n, platform) {
-  if (sub === 'software' && !n && platform?.gehost) return { t: 'beheerd door platform', c: '#6b7386' };
+const GRIJS = '#6b7386';
+// dekking: 'volledig', 'beperkt' (in de veilige versie maar deels gecontroleerd) of 'niet' (niet gemeten).
+// Zonder meldingen zegt een onderdeel alleen "geen aanwijzingen" als het echt gecontroleerd werd.
+function licht(sub, score, n, platform, dekking = 'volledig') {
+  if (sub === 'software' && !n && platform?.gehost) return { t: 'beheerd door platform', c: GRIJS };
+  if (!n && dekking === 'niet') return { t: 'niet gemeten', c: GRIJS };
+  if (!n && dekking === 'beperkt') return { t: 'beperkt gecontroleerd', c: GRIJS };
+  if (!n) return { t: 'geen aanwijzingen', c: '#1c6b3a' };
   if (score >= 85) return { t: 'in orde', c: '#1c6b3a' };
   if (score >= 60) return { t: 'aandacht', c: '#b45d00' };
   return { t: 'probleem', c: '#9b1c1c' };
@@ -102,24 +109,34 @@ function label(s) {
   return { t: 'Dringend', c: '#9b1c1c' };
 }
 
-function scoreSite(findings, tests, cases, platform) {
+// Een onderdeel telt mee in de score als er iets gevonden werd, of als het volledig gecontroleerd werd.
+// Een onderdeel dat niet of maar beperkt gecontroleerd werd en niets opleverde, krijgt geen score (null):
+// 100 zou dan een meetplafond zijn, geen bewijs dat alles in orde is.
+function scoreSite(findings, tests, cases, platform, dekking = {}) {
   const per = Object.fromEntries(CATS.map((c) => [c.id, { score: 100, items: [] }]));
   const subs = Object.fromEntries(SUB.map((x) => [x.id, { score: 100, items: [] }]));
   for (const f of findings) {
     const r = rule(f, platform); per[r.cat].items.push({ f, r });
     if (r.cat === 'veiligheid') { const sb = subs[subOf(f.key)]; sb.score -= aftrek(f); sb.items.push(f); } else per[r.cat].score -= aftrek(f);
   }
-  for (const x of SUB) { subs[x.id].score = Math.max(0, Math.round(subs[x.id].score)); subs[x.id].licht = licht(x.id, subs[x.id].score, subs[x.id].items.length, platform); }
-  per.veiligheid.score = Math.min(...SUB.map((x) => subs[x.id].score)); // het zwakste onderdeel telt volledig
+  for (const x of SUB) {
+    const sb = subs[x.id]; sb.dekking = dekking[x.id] || 'volledig';
+    sb.score = Math.max(0, Math.round(sb.score)); sb.licht = licht(x.id, sb.score, sb.items.length, platform, sb.dekking);
+    sb.telt = sb.items.length > 0 || sb.dekking === 'volledig'; if (!sb.telt) sb.score = null;
+  }
+  const gemeten = SUB.filter((x) => subs[x.id].telt);
+  per.veiligheid.score = gemeten.length ? Math.min(...gemeten.map((x) => subs[x.id].score)) : null; // het zwakste gecontroleerde onderdeel telt volledig
   per.veiligheid.subs = subs;
   // Klantcontact is maar deels beoordeeld als formuliertests niet konden lopen.
   const skipped = tests.filter((t) => t.status === 'skipped');
   const partial = new Set(); if (skipped.some((t) => /formulier/i.test(t.title))) partial.add('klant');
-  for (const c of CATS) per[c.id].score = Math.max(0, Math.round(per[c.id].score));
-  let total = Math.round(CATS.reduce((a, c) => a + per[c.id].score * c.gewicht, 0) / CATS.reduce((a, c) => a + c.gewicht, 0));
+  for (const c of CATS) if (per[c.id].score !== null) per[c.id].score = Math.max(0, Math.round(per[c.id].score));
+  // Een categorie zonder meting (score null) telt niet mee; de andere gewichten worden herschaald.
+  const metScore = CATS.filter((c) => per[c.id].score !== null);
+  let total = Math.round(metScore.reduce((a, c) => a + per[c.id].score * c.gewicht, 0) / metScore.reduce((a, c) => a + c.gewicht, 0));
   let cap = null;
   if (per.veiligheid.items.some((x) => x.f.prioriteit === 'hoog')) cap = PLAFOND_VEILIGHEID_HOOG;
-  else if (per.veiligheid.score < 70) cap = PLAFOND_VEILIGHEID_LAAG;
+  else if (per.veiligheid.score !== null && per.veiligheid.score < 70) cap = PLAFOND_VEILIGHEID_LAAG;
   const uncapped = total; if (cap !== null && total > cap) total = cap; else cap = null;
   return { total, uncapped, cap, per, partial };
 }
@@ -141,7 +158,7 @@ const URG = { hoog: ['Eerst', '#9b1c1c', '#fde2e1'], middel: ['Binnenkort', '#8a
 
 function renderSummary({ scan, findings, tests, cases, previousScores, maxActies = 5 }) {
   const host = new URL(scan.origin).hostname;
-  const sc = scoreSite(findings, tests, cases, scan.platform); const L = label(sc.total);
+  const sc = scoreSite(findings, tests, cases, scan.platform, scan.security?.dekking); const L = label(sc.total);
   const allActs = actions(findings, scan.platform);
   const acts = allActs.slice(0, maxActies);
   const rest = allActs.slice(maxActies);
@@ -192,7 +209,7 @@ img.logo{height:30px;width:auto;display:block;margin-bottom:8px}.foot{margin-top
 @media print{body{background:#fff}.page{margin:0}}
 </style></head><body><div class="page">
 <div class="top"><div><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Samenvatting</div><h1>${esc(host)}</h1></div>
-<div class="meta">Keuring van ${esc(date)}<br>${scan.modus === 'veilig' ? 'Veilige keuring · ' : ''}${scan.sitetype ? `${esc(scan.sitetype.naam)} · ` : ''}${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} pagina's · ${judged} klantprocessen getest</div></div>
+<div class="meta">Keuring van ${esc(date)}<br>${scan.modus === 'veilig' ? 'Veilige keuring · ' : ''}${scan.sitetype ? `${esc(typeNaam(scan.sitetype))}${scan.sitetype.bevestigd ? '' : ' (niet bevestigd)'} · ` : ''}${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} pagina's · ${judged} klantprocessen getest</div></div>
 
 <div class="hero"><div class="ring"><svg width="104" height="104" viewBox="0 0 104 104"><circle cx="52" cy="52" r="${R}" fill="none" stroke="#eef1f5" stroke-width="11"/>
 <circle cx="52" cy="52" r="${R}" fill="none" stroke="${L.c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(C * sc.total / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 52 52)"/></svg>
@@ -200,9 +217,9 @@ img.logo{height:30px;width:auto;display:block;margin-bottom:8px}.foot{margin-top
 <div class="verdict"><b style="color:${L.c}">${L.t}</b>${delta !== null ? ` <span style="color:${delta >= 0 ? '#1c6b3a' : '#9b1c1c'};font-weight:600">(${delta >= 0 ? '+' : ''}${delta} sinds vorige keuring)</span>` : ''}
 <p>${sc.cap !== null ? `<span style="font-weight:650;color:#9b1c1c">Door een ernstig veiligheidsprobleem is de score begrensd op ${sc.cap}</span> (zonder die begrenzing: ${sc.uncapped}). ` : ''}${intro} U hoeft zelf niets technisch te doen: hieronder staat per punt wie het kan oplossen.</p></div></div>
 
-<div class="cats">${CATS.map((c) => { const s = sc.per[c.id].score; const l = label(s);
-    return `<div class="cat"><div class="n">${c.naam}<span class="ex">${c.uitleg}</span></div><div class="bar"><i style="width:${s}%;background:${l.c}"></i></div>
-<div class="s" style="color:${l.c}">${s}${sc.partial.has(c.id) ? '*' : ''}</div></div>${c.id === 'veiligheid' ? `<div class="subs">${SUB.map((x) => { const v = sc.per.veiligheid.subs[x.id].licht;
+<div class="cats">${CATS.map((c) => { const s = sc.per[c.id].score; const l = s === null ? { c: GRIJS } : label(s);
+    return `<div class="cat"><div class="n">${c.naam}<span class="ex">${c.uitleg}</span></div><div class="bar"><i style="width:${s ?? 0}%;background:${l.c}"></i></div>
+<div class="s" style="color:${l.c}">${s === null ? 'niet gemeten' : s}${sc.partial.has(c.id) ? '*' : ''}</div></div>${c.id === 'veiligheid' ? `<div class="subs">${SUB.map((x) => { const v = sc.per.veiligheid.subs[x.id].licht;
       return `<span><i style="background:${v.c}"></i>${x.naam}: <b style="color:${v.c}">${v.t}</b></span>`; }).join('')}</div>` : ''}${c.id === 'privacy' && wo ? `<div class="subs">${(() => { const aandacht = wo.onderdelen.filter((x) => !x.nvt && x.toestand !== 'in orde'); const goed = wo.onderdelen.filter((x) => !x.nvt && x.toestand === 'in orde');
       return aandacht.map((x) => `<span><i style="background:${KLEUR[x.toestand]}"></i>${x.naam}: <b style="color:${KLEUR[x.toestand]}">${x.toestand}</b></span>`).join('') + (goed.length ? `<span><i style="background:${KLEUR['in orde']}"></i>${aandacht.length ? 'Overige' : 'Alle'} onderdelen: <b style="color:${KLEUR['in orde']}">in orde</b></span>` : ''); })()}</div>` : ''}`; }).join('')}</div>
 
@@ -223,7 +240,7 @@ ${acts.map((a) => { const [t, fg, bg] = URG[a.prioriteit]; return `<tr><td><span
 <li>Een eigen login per medewerker, geen gedeelde.</li></ul></div></div>
 
 <div class="foot">${sc.partial.size ? '* Deels beoordeeld: niet alle tests in deze categorie konden uitgevoerd worden. ' : ''}${okTests}/${judged} geteste klantprocessen werkten.
-De score is een richtwaarde op basis van de gevonden meldingen en hun ernst; voor Veiligheid telt het zwakste van de vijf onderdelen, en een aanwijzing telt voor de helft. Een waarschuwing is geen bewijs van een beveiligingslek; de keuring meldt alleen wat binnen de afgesproken controles zichtbaar was. Ze is informatief, gebeurde met uw toestemming en geeft geen garantie dat de site veilig of foutloos is. Beslissingen op basis van dit rapport neemt u zelf; Websitekeuring is daarvoor niet aansprakelijk. Details staan in het technische rapport.</div>
+De score is een richtwaarde op basis van de gevonden meldingen en hun ernst; voor Veiligheid telt het zwakste gecontroleerde onderdeel, en een aanwijzing telt voor de helft. "Beperkt gecontroleerd" betekent: niets gevonden, maar niet alles kon bekeken worden; dat onderdeel krijgt geen score. Een waarschuwing is geen bewijs van een beveiligingslek; de keuring meldt alleen wat binnen de afgesproken controles zichtbaar was. Ze is informatief, gebeurde met uw toestemming en geeft geen garantie dat de site veilig of foutloos is. Beslissingen op basis van dit rapport neemt u zelf; Websitekeuring is daarvoor niet aansprakelijk. Details staan in het technische rapport.</div>
 </div></body></html>` };
 }
 
