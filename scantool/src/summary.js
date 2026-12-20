@@ -154,7 +154,7 @@ function actions(findings, platform) {
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const URG = { hoog: ['Eerst', '#9b1c1c', '#fde2e1'], middel: ['Binnenkort', '#8a4b00', '#fdefd8'], laag: ['Later', '#1f4f7a', '#e6eef7'], 'te beoordelen': ['Later', '#1f4f7a', '#e6eef7'] };
+const { prio } = require('./prio');
 
 function renderSummary({ scan, findings, tests, cases, previousScores, maxActies = 5 }) {
   const host = new URL(scan.origin).hostname;
@@ -226,13 +226,13 @@ img.logo{height:30px;width:auto;display:block;margin-bottom:8px}.foot{margin-top
 ${good.length ? `<h2>Wat goed is</h2><ul class="good">${good.slice(0, 4).map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
 
 <h2>Wat er moet gebeuren</h2>
-${acts.length ? `<table><tr><th style="width:17mm">Wanneer</th><th>Probleem</th><th>Oplossing</th><th style="width:36mm">Wie lost het op</th></tr>
-${acts.map((a) => { const [t, fg, bg] = URG[a.prioriteit]; return `<tr><td><span class="u" style="color:${fg};background:${bg}">${t}</span></td><td>${esc(a.probleem)}${a.n > 1 ? ` <span style="color:#6b7386">(${a.n}×)</span>` : ''}</td><td>${esc(a.advies)}</td><td class="who">${esc(a.wie)}</td></tr>`; }).join('')}</table>`
+${acts.length ? `<table><tr><th style="width:17mm">Prio</th><th>Probleem</th><th>Oplossing</th><th style="width:36mm">Wie lost het op</th></tr>
+${acts.map((a) => { const { naam: t, fg, bg } = prio(a.prioriteit, a.dringend); return `<tr><td><span class="u" style="color:${fg};background:${bg}">${t}</span></td><td>${esc(a.probleem)}${a.n > 1 ? ` <span style="color:#6b7386">(${a.n}×)</span>` : ''}</td><td>${esc(a.advies)}</td><td class="who">${esc(a.wie)}</td></tr>`; }).join('')}</table>`
     : '<p>Er zijn geen problemen gevonden binnen de afgesproken controles.</p>'}
 
 <div class="dos"><div class="do"><b>Volgende stappen</b><ol>
 <li>Stuur beide rapporten naar uw webbouwer${acts.some((a) => /Hosting/i.test(a.wie)) ? ' en uw hostingpartij' : ''}.</li>
-<li>Vraag een prijs en planning voor "Eerst" en "Binnenkort".</li>
+<li>Vraag een prijs en planning voor de punten met prio Very High, High en Medium.</li>
 <li>Vraag na de herstelling een herkeuring.</li></ol></div>
 <div class="do"><b>Wat u zelf kunt doen</b><ul>
 <li>Tweestapsverificatie op het beheer van uw site en op uw mailbox.</li>

@@ -3,7 +3,11 @@ const fs = require('fs'); const path = require('path');
 const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')).toString('base64');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (iso) => new Date(iso).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long', timeStyle: 'short' });
-const badge = (p) => `<span class="b b-${p.replace(' ', '-')}">${esc(p)}</span>`;
+const { prio } = require('./prio');
+// Volgorde in de tabel voor de zaakvoerder: Very High eerst, dan High, Medium en Low.
+const volgorde = (f) => (f.dringend ? 0 : ({ hoog: 1, middel: 2, laag: 3, 'te beoordelen': 4 }[f.prioriteit] ?? 5));
+// Prioriteit als Very High, High, Medium of Low; "te beoordelen" toont als Low met een kleine vermelding.
+const badge = (p, dringend = false) => { const x = prio(p, dringend); return `<span class="b" style="background:${x.bg};color:${x.fg}">${esc(x.naam)}</span>${p === 'te beoordelen' ? ' <span class="meta">te beoordelen</span>' : ''}`; };
 const { scoreSite, SUB, subOf } = require('./summary');
 const { typeNaam, typeZekerheid, TYPES } = require('./sitetype');
 const wettelijk = require('./wettelijk');
@@ -45,17 +49,17 @@ ${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(typeNaam(scan.sitetype))
 
 <div class="cards">
 <div class="card"><div class="v">${scan.pages.length}</div><div class="l">pagina's gescand${scan.truncated ? ` (limiet ${scan.maxPages} bereikt)` : ''}</div></div>
-<div class="card"><div class="v" style="color:#9b1c1c">${n('hoog')}</div><div class="l">hoge prioriteit</div></div>
-<div class="card"><div class="v" style="color:#8a4b00">${n('middel')}</div><div class="l">middel</div></div>
-<div class="card"><div class="v">${n('laag') + n('te beoordelen')}</div><div class="l">laag of te beoordelen</div></div>
+<div class="card"><div class="v" style="color:#9b1c1c">${n('hoog')}</div><div class="l">Very High of High</div></div>
+<div class="card"><div class="v" style="color:#8a4b00">${n('middel')}</div><div class="l">Medium</div></div>
+<div class="card"><div class="v">${n('laag') + n('te beoordelen')}</div><div class="l">Low</div></div>
 <div class="card"><div class="v">${passed}/${judged}</div><div class="l">klantprocessen geslaagd${judged < tests.length ? ` (${tests.length - judged} niet te beoordelen)` : ''}</div></div>
 ${previousRun ? `<div class="card"><div class="v" style="color:#1c6b3a">${fixed.length}</div><div class="l">hersteld sinds vorige keer</div></div>` : ''}
 </div>
 
 <h2>Samenvatting voor de zaakvoerder</h2>
 ${cur.length ? `<table><tr><th>Prioriteit</th><th>Wat er aan de hand is</th><th>Pagina</th><th>Status</th></tr>
-${cur.map((f) => `<tr><td>${badge(f.prioriteit)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st(f.status)}</td></tr>`).join('')}
-${fixed.map((f) => `<tr><td>${badge(f.prioriteit)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st('hersteld')}</td></tr>`).join('')}</table>`
+${[...cur].sort((x, y) => volgorde(x) - volgorde(y)).map((f) => `<tr><td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st(f.status)}</td></tr>`).join('')}
+${fixed.map((f) => `<tr><td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st('hersteld')}</td></tr>`).join('')}</table>`
     : '<p class="ok">Binnen de afgesproken controles werden geen problemen gevonden.</p>'}
 
 <h2>Veiligheid per onderdeel</h2>
@@ -76,7 +80,7 @@ ${auto.map((c) => { const t = tests.find((t) => t.id === c.id); const ok = t?.st
 
 <h2>Voor de webbouwer</h2>
 ${[...cur, ...fixed].length ? `<table><tr><th>Categorie</th><th>Pagina</th><th>Meetgegevens</th><th>Status</th></tr>
-${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}${f.categorie === 'Beveiliging' || f.key?.startsWith('cert|') ? ` · ${esc(SUB.find((x) => x.id === subOf(f.key)).naam)}` : ''}<br>${badge(f.prioriteit)}${f.zekerheid === 'aanwijzing' ? ' <span class="meta">aanwijzing</span>' : ''}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>
+${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}${f.categorie === 'Beveiliging' || f.key?.startsWith('cert|') ? ` · ${esc(SUB.find((x) => x.id === subOf(f.key)).naam)}` : ''}<br>${badge(f.prioriteit, f.dringend)}${f.zekerheid === 'aanwijzing' ? ' <span class="meta">aanwijzing</span>' : ''}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>
 ${f.screenshot ? `<details><summary>Screenshot</summary><img class="shot" src="${esc(f.screenshot)}" alt="screenshot"></details>` : ''}</td><td>${st(f.status)}</td></tr>`).join('')}</table>` : '<p>Geen meldingen.</p>'}
 
 <h2>Voorgestelde testcases</h2>

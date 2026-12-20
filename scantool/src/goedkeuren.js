@@ -4,6 +4,7 @@
 const fs = require('fs');
 const { vraag, jaNee } = require('./vraag');
 const { TYPES, typeNaam } = require('./sitetype');
+const { prio } = require('./prio');
 
 const PRIO = { hoog: 3, middel: 2, laag: 1 };
 
@@ -43,7 +44,7 @@ function toon(cases, st, origin) {
   cases.forEach((c, i) => {
     const kies = !c.automatiseerbaar ? '[-]' : c.geautomatiseerd ? '[x]' : '[ ]';
     const extra = c.let_op ? `  !! ${c.let_op}` : !c.automatiseerbaar ? (c.type === 'handmatig' ? '  (met de hand)' : c.alleenUitgebreid ? '  (alleen in de uitgebreide versie)' : '  (na afspraak, niet automatisch)') : '';
-    console.log(`${String(i + 1).padStart(3)}  ${kies}   ${c.prioriteit.padEnd(6)}  ${c.titel}${c.bron === 'eigen' ? ' (eigen)' : ''}  ${pad(c.pagina, origin)}${extra}`);
+    console.log(`${String(i + 1).padStart(3)}  ${kies}   ${prio(c.prioriteit).naam.padEnd(6)}  ${c.titel}${c.bron === 'eigen' ? ' (eigen)' : ''}  ${pad(c.pagina, origin)}${extra}`);
   });
   const n = cases.filter((c) => c.geautomatiseerd).length;
   console.log(`\n${n} testcase${n === 1 ? '' : 's'} gekozen. [x] wordt uitgevoerd, [ ] niet, [-] kan niet automatisch.`);
