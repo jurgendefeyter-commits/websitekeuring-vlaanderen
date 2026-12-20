@@ -244,14 +244,14 @@ function bevindingen(scan) {
 
 // ---------- Advies voor de samenvatting ----------
 const ADVIES = {
-  'volgen-zonder-toestemming': ['Statistiek- en advertentiediensten pas laten starten nadat de bezoeker toestemming gaf, via een cookiebanner die dat echt tegenhoudt.', 'Webbouwer'],
-  privacyverklaring: ['Een privacyverklaring opstellen (welke gegevens, waarom, hoe lang, wie ze krijgt) en in de voettekst linken.', 'Zaakvoerder, met hulp van de webbouwer'],
+  'volgen-zonder-toestemming': ['Statistiek- en advertentiediensten pas laten starten nadat de bezoeker toestemming gaf, via een cookiebanner die dat echt tegenhoudt.', 'Webdeveloper'],
+  privacyverklaring: ['Een privacyverklaring opstellen (welke gegevens, waarom, hoe lang, wie ze krijgt) en in de voettekst linken.', 'Zaakvoerder, met hulp van de webdeveloper'],
   'privacy-onvolledig': ['De ontbrekende diensten toevoegen aan de privacyverklaring of het cookiebeleid.', 'Zaakvoerder of wie de teksten beheert'],
   ondernemingsnummer: ['Het ondernemingsnummer in de voettekst zetten, samen met naam en adres.', 'Wie de teksten van de site beheert'],
   identiteit: ['Naam, adres en e-mailadres van de onderneming in de voettekst of op de contactpagina zetten.', 'Wie de teksten van de site beheert'],
   verkoopvoorwaarden: ['Verkoopvoorwaarden opstellen en vanuit de voettekst en de kassa linken.', 'Zaakvoerder, eventueel met juridisch advies'],
-  herroeping: ['Een pagina over terugsturen en het herroepingsrecht (14 dagen) toevoegen, met het modelformulier.', 'Zaakvoerder en webbouwer'],
-  toegankelijkheid: ['De vermelde punten laten aanpassen; meestal kleine ingrepen in het thema.', 'Webbouwer'],
+  herroeping: ['Een pagina over terugsturen en het herroepingsrecht (14 dagen) toevoegen, met het modelformulier.', 'Zaakvoerder en webdeveloper'],
+  toegankelijkheid: ['De vermelde punten laten aanpassen; meestal kleine ingrepen in het thema.', 'Webdeveloper'],
 };
 const PROBLEEM = {
   'volgen-zonder-toestemming': 'Bezoekers worden gevolgd nog vóór ze toestemming gaven.', privacyverklaring: 'Er is geen (werkende) privacyverklaring.',
@@ -261,7 +261,7 @@ const PROBLEEM = {
 };
 function regel(f) {
   const sub = f.key.split('|')[1];
-  const [advies, wie] = ADVIES[sub] || ['Laten nakijken.', 'Webbouwer'];
+  const [advies, wie] = ADVIES[sub] || ['Laten nakijken.', 'Webdeveloper'];
   return { cat: 'privacy', groep: f.key, probleem: PROBLEEM[sub] || f.titel || f.klant, advies, wie };
 }
 

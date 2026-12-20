@@ -1,4 +1,4 @@
-// Stap 4: Nederlandstalig HTML-rapport (zaakvoerder + webbouwer).
+// Stap 4: Nederlandstalig HTML-rapport (zaakvoerder + webdeveloper).
 const fs = require('fs'); const path = require('path');
 const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')).toString('base64');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -78,7 +78,7 @@ ${auto.map((c) => { const t = tests.find((t) => t.id === c.id); const ok = t?.st
     <td>${t?.status === 'skipped' ? `<b>Niet te beoordelen</b><br><span class="meta">${esc((t.notes || []).join(' '))}</span>` : t ? (ok ? '<span class="ok">Geslaagd</span>' : `<span class="nok">Mislukt</span><br><span class="meta">${esc(t.errors.join(' '))}</span>`) : 'Niet uitgevoerd'}</td></tr>`; }).join('')}
 </table>
 
-<h2>Voor de webbouwer</h2>
+<h2>Voor de webdeveloper</h2>
 ${[...cur, ...fixed].length ? `<table><tr><th>Categorie</th><th>Pagina</th><th>Meetgegevens</th><th>Status</th></tr>
 ${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}${f.categorie === 'Beveiliging' || f.key?.startsWith('cert|') ? ` · ${esc(SUB.find((x) => x.id === subOf(f.key)).naam)}` : ''}<br>${badge(f.prioriteit, f.dringend)}${f.zekerheid === 'aanwijzing' ? ' <span class="meta">aanwijzing</span>' : ''}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>
 ${f.screenshot ? `<details><summary>Screenshot</summary><img class="shot" src="${esc(f.screenshot)}" alt="screenshot"></details>` : ''}</td><td>${st(f.status)}</td></tr>`).join('')}</table>` : '<p>Geen meldingen.</p>'}

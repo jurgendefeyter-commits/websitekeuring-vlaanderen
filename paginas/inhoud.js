@@ -24,7 +24,7 @@ const paginas = [
   intro: '<p><a class="btn" href="/#aanvragen">Vraag uw gratis websitekeuring aan</a></p><p class="note">Uw rapport binnen 5 werkdagen. Geen abonnement, geen verborgen kosten, geen aankoopverplichting.</p>',
   inhoud: [
     sectie(`<div class="txt"><h2>Wat testen betekent bij een website</h2>
-<p>Een webbouwer maakt uw site, een tester probeert ze te breken. Wie zijn eigen werk test, ziet vooral wat hij verwacht te zien. Daarom bestaat testen in de softwarewereld als apart vak. Voor een kmo-website gebeurt dat zelden: de site gaat online, iemand klikt even rond, en daarna kijkt niemand nog systematisch. Ik test websites zoals ik al jaren bedrijfssoftware test.</p>
+<p>Een webdeveloper maakt uw site, een tester probeert ze te breken. Wie zijn eigen werk test, ziet vooral wat hij verwacht te zien. Daarom bestaat testen in de softwarewereld als apart vak. Voor een kmo-website gebeurt dat zelden: de site gaat online, iemand klikt even rond, en daarna kijkt niemand nog systematisch. Ik test websites zoals ik al jaren bedrijfssoftware test.</p>
 <p>Testen is meer dan nakijken of de startpagina opent. Een tester stelt zich de vraag: wat komt een bezoeker hier doen, en lukt dat ook? Voor een installateur is dat een offerte aanvragen. Voor een restaurant reserveren. Voor een vereniging het contactformulier of de kalender.</p>
 <p>Ik werk daarom in twee lagen:</p>
 <ul><li><b>Alle pagina's doorlopen.</b> Mijn keuringstool vindt via de sitemap en de interne links tot 100 pagina's en kijkt per pagina naar de status, dode links, ontbrekende afbeeldingen, scriptfouten, laadtijd en beveiligingsinstellingen.</li>
@@ -43,9 +43,9 @@ ${stappen([
   ['Aanvraag en toestemming', 'U vraagt de keuring aan en bevestigt dat u over de website mag beslissen. Zonder die toestemming test ik niets.'],
   ['Automatische doorloop', 'De tool doorloopt uw site rustig, met een pauze tussen pagina\'s, zodat uw site niet belast wordt.'],
   ['Klantprocessen in de browser', 'Drie belangrijke processen worden echt doorlopen. Formulieren worden nooit verstuurd en er wordt niets besteld.'],
-  ['Nakijken en rapporteren', 'Ik kijk elke melding na en schrijf twee rapporten: één voor u, één voor uw webbouwer.'],
+  ['Nakijken en rapporteren', 'Ik kijk elke melding na en schrijf twee rapporten: één voor u, één voor uw webdeveloper.'],
 ])}
-<div class="box"><p><b>Ik pas zelf niets aan aan uw website.</b> Ik test en rapporteer. Herstellen doet uw webbouwer of hostingpartij, met het technische rapport als takenlijst.</p></div>`, 'tight'),
+<div class="box"><p><b>Ik pas zelf niets aan aan uw website.</b> Ik test en rapporteer. Herstellen doet uw webdeveloper of hostingpartij, met het technische rapport als takenlijst.</p></div>`, 'tight'),
   ].join('\n'),
   faq: [
     ['Wat is het verschil met een gratis online SEO-scan?', 'Een online scan geeft u in enkele seconden een automatische score, meestal alleen voor vindbaarheid. Dat is nuttig, maar het zegt niet of uw website ook werkt. Ik test of bezoekers kunnen doen waarvoor ze komen: formulieren, knoppen, links en de werking op gsm. Elke melding kijk ik zelf na. Vindbaarheid is één van de vijf onderdelen van de keuring. En omdat ik geen websites bouw en geen herstellingen verkoop, heb ik er geen enkel belang bij dat uw score laag uitvalt.'],

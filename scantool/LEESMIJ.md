@@ -209,12 +209,12 @@ Voorbeeld: `npm run keuring -- https://www.voorbeeld.be --max-paginas 50 --vertr
 Een keuring duurt meestal 2 tot 10 minuten. De uitkomst staat in `runs/<domein>/<datum-en-uur>/`:
 
 - `samenvatting.pdf`: één pagina voor de zaakvoerder
-- `rapport.pdf` en `rapport.html`: het technische rapport voor de webbouwer
+- `rapport.pdf` en `rapport.html`: het technische rapport voor de webdeveloper
 - `bevindingen.json`, `scores.json`, `scan.json`, `testcases.json`: ruwe gegevens
 
 Toont de terminal `!! DEZELFDE DAG MELDEN`, dan is er iets ernstigs gevonden (bijvoorbeeld een plugin met een ernstig lek of een leesbare geheime sleutel). Bel of mail de eigenaar dezelfde dag; wacht niet op het rapport.
 
-**API-inventaris:** achteraan het technische rapport staat een bijlage met alle koppelingen (API's) die de site zelf gebruikt. De kolom "Openbaar bedoeld?" staat meestal op "te bevestigen": vraag de eigenaar of de webbouwer om dat aan te vullen. Een melding "Koppeling toont mogelijk persoonsgegevens" is een aanwijzing; kijk eerst of de gegevens ook gewoon op de pagina staan voor je ze als lek meldt. De tool bewaart alleen veldnamen en aantallen, nooit de gegevens zelf.
+**API-inventaris:** achteraan het technische rapport staat een bijlage met alle koppelingen (API's) die de site zelf gebruikt. De kolom "Openbaar bedoeld?" staat meestal op "te bevestigen": vraag de eigenaar of de webdeveloper om dat aan te vullen. Een melding "Koppeling toont mogelijk persoonsgegevens" is een aanwijzing; kijk eerst of de gegevens ook gewoon op de pagina staan voor je ze als lek meldt. De tool bewaart alleen veldnamen en aantallen, nooit de gegevens zelf.
 
 **Veilig na uitgebreid:** doe je een herkeuring met de veilige versie na een uitgebreide keuring, dan tellen meldingen die alleen de uitgebreide versie kan vinden (bv. een leesbaar /.env) niet als "hersteld". Het rapport zegt hoeveel er niet opnieuw gecontroleerd zijn. De samenvatting toont dan geen scoreverschil, omdat de twee versies niet hetzelfde meten. Gebruik voor een herkeuring dus best dezelfde versie als voor de keuring.
 

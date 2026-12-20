@@ -117,7 +117,7 @@ async function security(scan, { veilig = false } = {}) {
       tech: `X-Powered-By: ${powered}. Einde ondersteuning ${eol} (php.net/supported-versions). Upgraden naar een ondersteunde versie.`, wie: 'Hostingpartij' });
     else if (eol && (new Date(eol) - Date.now()) / 86400000 < 120) M({ key: 'sec|php-eol-binnenkort', ernst: 'middel', titel: `PHP ${ver} krijgt binnenkort geen updates meer`,
       klant: `De server draait PHP ${ver}. De beveiligingsupdates daarvoor stoppen op ${new Date(eol).toLocaleDateString('nl-BE')}. Plan de overstap nu.`,
-      tech: `X-Powered-By: ${powered}. Einde ondersteuning ${eol}.`, wie: 'Hostingpartij, samen met de webbouwer' });
+      tech: `X-Powered-By: ${powered}. Einde ondersteuning ${eol}.`, wie: 'Hostingpartij, samen met de webdeveloper' });
   }
   const shown = [server && /\d/.test(server) ? `Server: ${server}` : null, powered ? `X-Powered-By: ${powered}` : null].filter(Boolean);
   if (shown.length) M({ key: 'sec|versie-headers', ernst: 'laag', titel: 'De server toont welke software en versies hij gebruikt',
@@ -147,13 +147,13 @@ async function security(scan, { veilig = false } = {}) {
     out.gegevens.jquery = info.jquery; out.gegevens.generator = info.generator;
     if (info.jquery && cmp(info.jquery, '3.5.0') < 0) M({ key: 'sec|jquery-oud', zekerheid: 'aanwijzing', ernst: cmp(info.jquery, '1.9.0') < 0 ? 'hoog' : 'middel', titel: `Verouderde jQuery ${info.jquery}`,
       klant: `De site gebruikt een oude versie van de bibliotheek jQuery (${info.jquery}) met publiek bekende beveiligingsproblemen.`,
-      tech: `jQuery ${info.jquery} < 3.5.0: o.a. CVE-2020-11022 en CVE-2020-11023 (XSS), ${cmp(info.jquery, '3.4.0') < 0 ? 'CVE-2019-11358 (prototype pollution), ' : ''}bijwerken naar 3.7+.`, wie: 'Webbouwer' });
+      tech: `jQuery ${info.jquery} < 3.5.0: o.a. CVE-2020-11022 en CVE-2020-11023 (XSS), ${cmp(info.jquery, '3.4.0') < 0 ? 'CVE-2019-11358 (prototype pollution), ' : ''}bijwerken naar 3.7+.`, wie: 'Webdeveloper' });
     if (info.bootstrap && cmp(info.bootstrap, '3.4.1') < 0) M({ key: 'sec|bootstrap-oud', zekerheid: 'aanwijzing', ernst: 'middel', titel: `Verouderde Bootstrap ${info.bootstrap}`,
-      klant: `De site gebruikt een oude versie van Bootstrap (${info.bootstrap}) met bekende beveiligingsproblemen.`, tech: `Bootstrap ${info.bootstrap} < 3.4.1: CVE-2019-8331, CVE-2018-14040/14041/14042 (XSS).`, wie: 'Webbouwer' });
+      klant: `De site gebruikt een oude versie van Bootstrap (${info.bootstrap}) met bekende beveiligingsproblemen.`, tech: `Bootstrap ${info.bootstrap} < 3.4.1: CVE-2019-8331, CVE-2018-14040/14041/14042 (XSS).`, wie: 'Webdeveloper' });
     const wp = (info.generator || '').match(/WordPress\s+([\d.]+)/i); const jm = (info.generator || '').match(/Joomla!?\s*-?\s*([\d.]+)?/i);
     if (wp || (jm && jm[1])) M({ key: 'sec|cms-versie', ernst: 'laag', titel: 'De exacte CMS-versie is zichtbaar',
       klant: `Iedereen kan zien dat de site op ${wp ? 'WordPress ' + wp[1] : 'Joomla ' + jm[1]} draait. Op zich geen lek, maar het helpt aanvallers bij het zoeken naar bekende zwakheden.`,
-      tech: `meta generator: ${info.generator}. Verbergen en vooral: CMS, thema en plugins up-to-date houden.`, wie: 'Webbouwer' });
+      tech: `meta generator: ${info.generator}. Verbergen en vooral: CMS, thema en plugins up-to-date houden.`, wie: 'Webdeveloper' });
     if (wp) wpVersion = wp[1];
     for (const u of info.assets) {
       const m = u.match(/\/wp-content\/plugins\/([a-z0-9._-]+)\//i); if (!m) continue;
@@ -176,7 +176,7 @@ async function security(scan, { veilig = false } = {}) {
     if (noSecure.length || noHttpOnly.length || noSameSite.length) M({ key: 'sec|cookies', ernst: noHttpOnly.length ? 'middel' : 'laag', titel: 'Cookies zonder beveiligingsvlaggen',
       klant: 'Sommige cookies van de site zijn niet volledig afgeschermd. Bij een ander lek kan een aanvaller ze makkelijker onderscheppen of uitlezen.',
       tech: [noSecure.length ? `Zonder Secure: ${noSecure.map((c) => c.name).join(', ')}` : '', noHttpOnly.length ? `Sessiecookie zonder HttpOnly: ${noHttpOnly.map((c) => c.name).join(', ')}` : '',
-        noSameSite.length ? `Sessiecookie zonder SameSite: ${[...new Set(noSameSite)].join(', ')}` : ''].filter(Boolean).join(' · '), wie: 'Webbouwer of hostingpartij' });
+        noSameSite.length ? `Sessiecookie zonder SameSite: ${[...new Set(noSameSite)].join(', ')}` : ''].filter(Boolean).join(' · '), wie: 'Webdeveloper of hostingpartij' });
   } catch (e) { out.nietGecontroleerd.push('bibliotheken en cookies (' + e.message.split('\n')[0] + ')'); }
   await browser.close();
 
@@ -187,7 +187,7 @@ async function security(scan, { veilig = false } = {}) {
     if (act.protocol === 'http:' || p.url.startsWith('http:')) insecureForms.push(`${p.url.replace(origin, '') || '/'} → ${act.href}`);
   }
   if (insecureForms.length) M({ key: 'sec|formulier-http', ernst: 'hoog', titel: 'Formulieren versturen gegevens onbeveiligd',
-    klant: 'Gegevens die klanten in een formulier invullen, worden zonder versleuteling verstuurd en kunnen onderweg meegelezen worden.', tech: insecureForms.slice(0, 5).join(', '), wie: 'Webbouwer' });
+    klant: 'Gegevens die klanten in een formulier invullen, worden zonder versleuteling verstuurd en kunnen onderweg meegelezen worden.', tech: insecureForms.slice(0, 5).join(', '), wie: 'Webdeveloper' });
 
 
   // Wachtwoorden via de adresbalk of naar een ander domein (alleen uit wat de crawl al zag, niets invullen)
@@ -207,13 +207,13 @@ async function security(scan, { veilig = false } = {}) {
   }
   if (pwGet.length || [...urlHits.values()].some(Boolean)) M({ key: 'sec|ww-in-url', ernst: 'hoog', zekerheid: 'vastgesteld', titel: 'Wachtwoorden gaan via de adresbalk',
     klant: 'Wie op uw site inlogt, verstuurt het wachtwoord via de adresbalk. Daardoor kan het in logbestanden en de browsergeschiedenis terechtkomen.',
-    tech: [pwGet.length ? `Formulier met wachtwoordveld en method="get" op ${pwGet.join(', ')}` : '', [...urlHits].filter(([, pw]) => pw).map(([k]) => k).join(', ')].filter(Boolean).join(' · ') + '. Alleen de parameternaam is bewaard, nooit de waarde. Versturen met POST.', wie: 'Webbouwer' });
+    tech: [pwGet.length ? `Formulier met wachtwoordveld en method="get" op ${pwGet.join(', ')}` : '', [...urlHits].filter(([, pw]) => pw).map(([k]) => k).join(', ')].filter(Boolean).join(' · ') + '. Alleen de parameternaam is bewaard, nooit de waarde. Versturen met POST.', wie: 'Webdeveloper' });
   else if (pwMaybeGet.length || urlHits.size) M({ key: 'sec|ww-in-url', ernst: 'middel', zekerheid: 'aanwijzing', titel: 'Inlog- of sessiegegevens mogelijk in de adresbalk',
-    klant: 'Op uw site komen inloggegevens of een sessiecode mogelijk in de adresbalk terecht. Laat de webbouwer nagaan of dat zo is.',
-    tech: [pwMaybeGet.length ? `Formulier met wachtwoordveld zonder method-attribuut (standaard GET, tenzij een script het verstuurt) op ${pwMaybeGet.join(', ')}` : '', [...urlHits.keys()].join(', ')].filter(Boolean).join(' · ') + '. Niet getest of de server dit aanvaardt.', wie: 'Webbouwer' });
+    klant: 'Op uw site komen inloggegevens of een sessiecode mogelijk in de adresbalk terecht. Laat de webdeveloper nagaan of dat zo is.',
+    tech: [pwMaybeGet.length ? `Formulier met wachtwoordveld zonder method-attribuut (standaard GET, tenzij een script het verstuurt) op ${pwMaybeGet.join(', ')}` : '', [...urlHits.keys()].join(', ')].filter(Boolean).join(' · ') + '. Niet getest of de server dit aanvaardt.', wie: 'Webdeveloper' });
   if (pwElders.length) M({ key: 'sec|ww-ander-domein', ernst: 'middel', zekerheid: 'vastgesteld', titel: 'Wachtwoorden gaan naar een ander domein',
     klant: 'Een inlogformulier op uw site stuurt het wachtwoord naar een ander domein. Ga na of u die partij vertrouwt en of dat de bedoeling is.',
-    tech: pwElders.join(', ') + '. Niet beoordeeld of dit mag (bv. een gekende inlogdienst); alleen vastgesteld.', wie: 'Webbouwer' });
+    tech: pwElders.join(', ') + '. Niet beoordeeld of dit mag (bv. een gekende inlogdienst); alleen vastgesteld.', wie: 'Webdeveloper' });
 
   // Gekende lekken in WordPress en plugins (Wordfence Intelligence, lokaal opgeslagen)
   const index = lekken.loadIndex();
@@ -228,8 +228,8 @@ async function security(scan, { veilig = false } = {}) {
     if (pluginVers.size || wpVersion) out.nietGecontroleerd.push('gekende lekken in plugins en WordPress (lekkendatabank niet geladen: npm run lekken-bijwerken)');
     const shownP = [...pluginVers].filter(([, v]) => v);
     if (shownP.length) M({ key: 'sec|plugin-versies', ernst: 'te beoordelen', zekerheid: 'aanwijzing', titel: `${shownP.length} plugins met zichtbare versie`,
-      klant: `Er zijn ${shownP.length} uitbreidingen (plugins) met hun versienummer zichtbaar. Laat de webbouwer nagaan of ze allemaal up-to-date zijn: verouderde plugins zijn de meest voorkomende oorzaak van gehackte WordPress-sites.`,
-      tech: shownP.map(([s, v]) => `${s} ${v}`).join(', ') + '. Niet vergeleken met een lekkendatabank.', wie: 'Webbouwer' });
+      klant: `Er zijn ${shownP.length} uitbreidingen (plugins) met hun versienummer zichtbaar. Laat de webdeveloper nagaan of ze allemaal up-to-date zijn: verouderde plugins zijn de meest voorkomende oorzaak van gehackte WordPress-sites.`,
+      tech: shownP.map(([s, v]) => `${s} ${v}`).join(', ') + '. Niet vergeleken met een lekkendatabank.', wie: 'Webdeveloper' });
   } else {
     out.gegevens.lekkendatabank = { bron: index.bron, opgehaald: index.opgehaald };
     const checks = [...pluginVers].filter(([, v]) => v).map(([s, v]) => ['plugin', s, v]); if (wpVersion) checks.push(['core', 'wordpress', wpVersion]);
@@ -242,7 +242,7 @@ async function security(scan, { veilig = false } = {}) {
         klant: worst === 'hoog' ? `Uw site gebruikt ${type === 'core' ? 'een versie van WordPress' : `de plugin ${naam}`} waarin een ernstig beveiligingsprobleem bekend is.${over ? ' Daarmee kan een buitenstaander mogelijk de controle over uw website overnemen.' : ''} Laat dit vandaag nog bijwerken.`
           : `Uw site gebruikt ${type === 'core' ? 'een versie van WordPress' : `de plugin ${naam}`} waarin een beveiligingsprobleem bekend is. Laat dit bijwerken.`,
         tech: `${slug} ${v} (versie uit ${type === 'core' ? 'meta generator' : 'readme.txt of ?ver='}; alleen een aanwijzing, niet uitgeprobeerd). ${hits.slice(0, 3).map((l) => `${l.titel}${l.cve ? ` (${l.cve})` : ''}${l.cvss ? `, CVSS ${l.cvss}` : ''}${l.cwe ? `, CWE-${l.cwe}` : ''}`).join(' · ')}${hits.length > 3 ? ` · en ${hits.length - 3} meer` : ''}. ${fix ? `Opgelost in ${fix}.` : 'Nog geen oplossing bekend: overweeg de plugin te verwijderen.'} Bron: ${index.bron}${top.link ? `, ${top.link}` : ''}.`,
-        wie: 'Webbouwer' });
+        wie: 'Webdeveloper' });
     }
   }
 
@@ -250,7 +250,7 @@ async function security(scan, { veilig = false } = {}) {
   for (const s of SENSITIVE) {
     try { const r = await get(s.path, { head: !!s.head });
       if ((s.head ? r.status === 200 : looksReal(r)) && s.test(r.body, r.ct)) M({ key: `sec|bestand|${s.path}`, ernst: s.ernst, titel: `Publiek bereikbaar: ${s.naam}`,
-        klant: `Er staat een gevoelig bestand publiek online (${s.naam}). Dat kan wachtwoorden, broncode of interne gegevens bevatten.`, tech: `${origin}${s.path} geeft HTTP 200 met herkenbare inhoud. Onmiddellijk verwijderen of afschermen, en eventuele wachtwoorden wijzigen.`, wie: 'Webbouwer, samen met de hostingpartij' });
+        klant: `Er staat een gevoelig bestand publiek online (${s.naam}). Dat kan wachtwoorden, broncode of interne gegevens bevatten.`, tech: `${origin}${s.path} geeft HTTP 200 met herkenbare inhoud. Onmiddellijk verwijderen of afschermen, en eventuele wachtwoorden wijzigen.`, wie: 'Webdeveloper, samen met de hostingpartij' });
       if (/phpinfo/.test(s.naam) && (s.head ? false : looksReal(r) && s.test(r.body, r.ct)) && !out.gegevens.phpinfo) {
         // phpinfo is al publiek: lees er twee instellingen uit (geen extra verzoek).
         const cell = (k) => ((r.body.match(new RegExp(`<td class="e">\\s*${k}\\s*</td><td class="v">([^<]*)</td>`, 'i')) || [])[1] || '').trim();
@@ -269,24 +269,24 @@ async function security(scan, { veilig = false } = {}) {
   const listed = [];
   for (const d of LISTING_DIRS) { try { const r = await get(d); if (r.status === 200 && /<title>Index of|Directory listing for|<h1>Index of/i.test(r.body)) listed.push(d); } catch { /* geen */ } }
   if (listed.length) M({ key: 'sec|directory-listing', ernst: 'middel', titel: 'Inhoud van mappen is zichtbaar',
-    klant: 'Bij sommige mappen ziet iedereen een lijst van alle bestanden. Zo kunnen ook bestanden gevonden worden die niet bedoeld zijn om te delen.', tech: `Directory listing op: ${listed.join(', ')}. Uitzetten (Options -Indexes).`, wie: 'Hostingpartij of webbouwer' });
+    klant: 'Bij sommige mappen ziet iedereen een lijst van alle bestanden. Zo kunnen ook bestanden gevonden worden die niet bedoeld zijn om te delen.', tech: `Directory listing op: ${listed.join(', ')}. Uitzetten (Options -Indexes).`, wie: 'Hostingpartij of webdeveloper' });
 
   // 5. Inlogpagina's (alleen bekijken, nooit iets invullen)
   const logins = [];
   for (const l of LOGIN_PAGES) { try { const r = await get(l.path); if (r.status === 200 && l.test(r.body)) logins.push(`${l.path} (${l.cms})`); } catch { /* geen */ } }
   out.gegevens.loginPaginas = logins;
   if (logins.length) M({ key: 'sec|login-publiek', ernst: 'te beoordelen', titel: 'Beheerlogin is publiek bereikbaar',
-    klant: 'De inlogpagina voor het beheer van de site is voor iedereen bereikbaar. Dat is gangbaar, maar zorg voor sterke wachtwoorden, tweestapsverificatie en een beperking op het aantal inlogpogingen.', tech: logins.join(', '), wie: 'Webbouwer' });
+    klant: 'De inlogpagina voor het beheer van de site is voor iedereen bereikbaar. Dat is gangbaar, maar zorg voor sterke wachtwoorden, tweestapsverificatie en een beperking op het aantal inlogpogingen.', tech: logins.join(', '), wie: 'Webdeveloper' });
 
   // 6. WordPress-specifiek: gebruikersnamen en XML-RPC (alleen GET)
   if (/WordPress/i.test(out.gegevens.generator || '') || scan.platform?.naam === 'WordPress') {
     try { const r = await get('/wp-json/wp/v2/users');
       if (r.status === 200 && /^\s*\[/.test(r.body)) { const users = JSON.parse(r.body).map((u) => u.slug).filter(Boolean);
         if (users.length) M({ key: 'sec|wp-gebruikers', ernst: 'middel', titel: 'Gebruikersnamen van beheerders zijn op te vragen',
-          klant: `Iedereen kan de gebruikersnamen opvragen van wie de site beheert (${users.length}). Een aanvaller hoeft dan alleen nog het wachtwoord te raden.`, tech: `/wp-json/wp/v2/users geeft ${users.length} gebruikers: ${users.slice(0, 5).join(', ')}. Afschermen (plugin of REST-filter).`, wie: 'Webbouwer' }); } } catch { /* geen */ }
+          klant: `Iedereen kan de gebruikersnamen opvragen van wie de site beheert (${users.length}). Een aanvaller hoeft dan alleen nog het wachtwoord te raden.`, tech: `/wp-json/wp/v2/users geeft ${users.length} gebruikers: ${users.slice(0, 5).join(', ')}. Afschermen (plugin of REST-filter).`, wie: 'Webdeveloper' }); } } catch { /* geen */ }
     try { const r = await get('/xmlrpc.php'); if ([200, 405].includes(r.status) && /XML-RPC server accepts POST requests only/i.test(r.body))
-      M({ key: 'sec|xmlrpc', ernst: 'laag', titel: 'XML-RPC staat aan', klant: 'Een oude koppelingsfunctie (XML-RPC) staat aan. Die wordt vaak misbruikt om wachtwoorden te raden. Uitzetten als ze niet gebruikt wordt.', tech: '/xmlrpc.php actief. Uitzetten of afschermen.', wie: 'Webbouwer' }); } catch { /* geen */ }
-    try { const r = await get('/readme.html'); if (r.status === 200 && /WordPress/i.test(r.body) && /<title>/i.test(r.body)) M({ key: 'sec|wp-readme', ernst: 'laag', titel: 'WordPress-installatiebestand zichtbaar', klant: 'Een standaardbestand van WordPress staat nog online en verraadt details over de installatie.', tech: '/readme.html bereikbaar. Verwijderen.', wie: 'Webbouwer' }); } catch { /* geen */ }
+      M({ key: 'sec|xmlrpc', ernst: 'laag', titel: 'XML-RPC staat aan', klant: 'Een oude koppelingsfunctie (XML-RPC) staat aan. Die wordt vaak misbruikt om wachtwoorden te raden. Uitzetten als ze niet gebruikt wordt.', tech: '/xmlrpc.php actief. Uitzetten of afschermen.', wie: 'Webdeveloper' }); } catch { /* geen */ }
+    try { const r = await get('/readme.html'); if (r.status === 200 && /WordPress/i.test(r.body) && /<title>/i.test(r.body)) M({ key: 'sec|wp-readme', ernst: 'laag', titel: 'WordPress-installatiebestand zichtbaar', klant: 'Een standaardbestand van WordPress staat nog online en verraadt details over de installatie.', tech: '/readme.html bereikbaar. Verwijderen.', wie: 'Webdeveloper' }); } catch { /* geen */ }
   }
 
   // Sleutels en wachtwoorden in publieke scripts en HTML-commentaar (alleen lezen wat elke bezoeker krijgt)
@@ -307,10 +307,10 @@ async function security(scan, { veilig = false } = {}) {
   const sure = secretHits.filter((x) => x.vast); const maybe = [...secretHits.filter((x) => !x.vast).map((x) => x.txt), ...commentHits];
   if (sure.length) M({ key: 'sec|geheim-in-code', ernst: 'hoog', zekerheid: 'vastgesteld', dringend: true, titel: 'Geheime sleutel leesbaar in de code van de site',
     klant: 'In de code van uw site staat een geheime sleutel die iedereen kan lezen. Daarmee kan een buitenstaander mogelijk diensten op uw naam gebruiken.',
-    tech: sure.map((x) => x.txt).join(' · ') + '. Sleutel intrekken en vervangen, en uit de publieke code halen. De sleutel is niet gebruikt of uitgeprobeerd.', wie: 'Webbouwer' });
+    tech: sure.map((x) => x.txt).join(' · ') + '. Sleutel intrekken en vervangen, en uit de publieke code halen. De sleutel is niet gebruikt of uitgeprobeerd.', wie: 'Webdeveloper' });
   if (maybe.length) M({ key: 'sec|wachtwoord-in-code', ernst: 'middel', zekerheid: 'aanwijzing', titel: 'Mogelijk een wachtwoord in de code van de site',
-    klant: 'In de code van uw site of in verborgen opmerkingen staat iets dat op een wachtwoord lijkt. Laat de webbouwer nagaan of het echt is.',
-    tech: maybe.slice(0, 5).join(' · ') + '. Afgeschermd tot 4 tekens; nooit gebruikt. Verwijderen en, als het echt is, het wachtwoord wijzigen.', wie: 'Webbouwer' });
+    klant: 'In de code van uw site of in verborgen opmerkingen staat iets dat op een wachtwoord lijkt. Laat de webdeveloper nagaan of het echt is.',
+    tech: maybe.slice(0, 5).join(' · ') + '. Afgeschermd tot 4 tekens; nooit gebruikt. Verwijderen en, als het echt is, het wachtwoord wijzigen.', wie: 'Webdeveloper' });
 
   // API's van de site (voorstel 3): inventaris, persoonsvelden, documentatie, foutmeldingen, CORS, externe diensten
   try { await apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders: h }); } catch (e) { out.nietGecontroleerd.push('API-controles (' + e.message.split('\n')[0] + ')'); }
