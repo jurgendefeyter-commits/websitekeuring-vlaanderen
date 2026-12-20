@@ -245,8 +245,10 @@ async function gsmMenu(browser, c, ua) {
   const page = await ctx.newPage();
   try {
     await open(page, c.data.start, 'de startpagina op gsm-formaat');
-    const zichtbaar = async () => {
-      for (const a of await page.locator('nav a[href], header a[href], [role=navigation] a[href]').all()) {
+    // Na het tikken ook links in een uitschuifmenu (offcanvas) of een ander menublok, niet alleen in <nav> of <header>.
+    const MENU_NA = ', [class*="offcanvas"] a[href], [class*="mobile-menu"] a[href], [class*="menu"] a[href], [id*="menu"] a[href]';
+    const zichtbaar = async (naTikken = false) => {
+      for (const a of await page.locator('nav a[href], header a[href], [role=navigation] a[href]' + (naTikken ? MENU_NA : '')).all()) {
         const b = await a.boundingBox().catch(() => null);
         if (b && b.width > 4 && b.height > 4 && b.x >= 0 && b.x < 390 && b.y < 844 && await a.isVisible()) {
           const href = await a.getAttribute('href'); if (href && !/^(#|javascript|tel:|mailto:)/.test(href) && new URL(href, page.url()).pathname !== new URL(page.url()).pathname) return a;
@@ -257,11 +259,18 @@ async function gsmMenu(browser, c, ua) {
     let link = await zichtbaar();
     await test.step(link ? 'Menu staat meteen in beeld' : 'Op de menuknop tikken', async () => {
       if (link) return;
-      const knop = page.locator('button[aria-controls], button[aria-expanded], [aria-label*="menu" i], [aria-label*="navigatie" i], .menu-toggle, .navbar-toggler, .hamburger, [class*="burger"], [class*="menu-toggle"], [class*="nav-toggle"], [class*="mobile-menu"] button, label[for*="menu" i]').filter({ visible: true }).first();
-      expect(await knop.count(), 'Op een gsm is geen menu en geen menuknop te zien.').toBeGreaterThan(0);
+      // Alleen een knop die echt in beeld staat: een menu dat buiten het scherm klaarstaat (offcanvas) heeft zelf ook
+      // knopjes (bv. submenu-pijltjes), en die tellen niet. Aanleiding: trosbeiaard.be (Joomla/Helix), 21 Dec.
+      const kandidaten = await page.locator('button[aria-controls], button[aria-expanded], [aria-label*="menu" i], [aria-label*="navigatie" i], .menu-toggle, .navbar-toggler, .hamburger, [class*="burger"], [class*="menu-toggle"], [class*="nav-toggle"], [class*="offcanvas-toggler"], [class*="mobile-menu"] button, label[for*="menu" i]').filter({ visible: true }).all();
+      let knop = null;
+      for (const k of kandidaten) {
+        const b = await k.boundingBox().catch(() => null);
+        if (b && b.width >= 8 && b.height >= 8 && b.x >= 0 && b.x + b.width / 2 < 390 && b.y + b.height / 2 >= 0 && b.y + b.height / 2 < 844) { knop = k; break; }
+      }
+      expect(knop, 'Op een gsm is geen menu en geen menuknop te zien.').not.toBeNull();
       await knop.tap().catch(() => knop.click());
       await page.waitForTimeout(800);
-      link = await zichtbaar();
+      link = await zichtbaar(true);
       expect(link, 'Na tikken op de menuknop verschijnt geen menu.').not.toBeNull();
     });
     await test.step('Een menu-item kiezen', async () => {
