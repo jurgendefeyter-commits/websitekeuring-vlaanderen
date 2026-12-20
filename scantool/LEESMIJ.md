@@ -1,6 +1,6 @@
 # Websitekeuring: de keuringstool op je eigen pc
 
-Deze map bevat de keuringstool (Node.js en Playwright). Ze doorloopt een website, herkent het soort site (webshop, reservaties, offerteaanvragen of vitrinesite), stelt testcases en klantreizen voor die jij goedkeurt, voert ze uit en maakt een technisch rapport en een samenvatting van één pagina voor de zaakvoerder, als HTML en PDF.
+Deze map bevat de keuringstool (Node.js en Playwright). Ze doorloopt een website, herkent het soort site (webshop, booking website, quote request website of company website), stelt testcases en klantreizen voor die jij goedkeurt, voert ze uit en maakt een technisch rapport en een samenvatting van één pagina voor de zaakvoerder, als HTML en PDF.
 
 De tool heeft twee versies. Je kiest bij het opstarten:
 
@@ -128,7 +128,7 @@ Typ het nummer en druk op Enter. Bij een vraag met `(J/n)` is Enter hetzelfde al
 
 1. **Scan.** De tool bekijkt de pagina's en doet de passieve securitycontroles. Tegelijk kijkt ze na wat de wet vraagt: start de site met meten vóór de bezoeker toestemming gaf, is er een privacyverklaring, staat het ondernemingsnummer erop (en klopt het), staan adres en e-mail erop, heeft een webshop verkoopvoorwaarden en uitleg over terugsturen, en kan een bezoeker op de gsm inzoomen. Dat komt in het rapport onder "Privacy en wettelijke vermeldingen" en in de samenvatting als aparte score.
 2. **Sitetype.** De tool herkent het soort site en zegt waaraan, bijvoorbeeld "WooCommerce gevonden in de broncode; 2 productpagina's met een knop om te bestellen". Een webshop wordt het pas met echt winkelbewijs (mandje, productpagina of bestelknop). Alleen een winkelscript in de broncode geeft "mogelijk webshop".
-3. **Sitetype bevestigen.** Daarna vraagt de tool altijd: "Wat voor site is dit?" Kies 1 voor een webshop voor consumenten, 2 voor een webshop alleen voor bedrijven (B2B), of reservaties, offerte of vitrinesite (ook een bedrijfssite met "vraag een demo"). Enter houdt wat de tool herkende. Het type bepaalt welke regels gelden: verkoopvoorwaarden en het herroepingsrecht (14 dagen) worden alleen nagekeken bij een webshop voor consumenten. Je keuze wordt per site bewaard; bij een herkeuring vraagt de tool het niet opnieuw. Zonder bevestiging staat "niet bevestigd" in het rapport.
+3. **Sitetype bevestigen.** Daarna vraagt de tool altijd: "Wat voor site is dit?" Kies 1 voor Webshop (B2C), 2 voor Webshop (B2B), of Booking website (reservaties), Quote request website (offertes) of Company website (ook een B2B-site met "request a demo"). Enter houdt wat de tool herkende. Het type bepaalt welke regels gelden: verkoopvoorwaarden en het herroepingsrecht (14 dagen) worden alleen nagekeken bij een webshop voor consumenten. Je keuze wordt per site bewaard; bij een herkeuring vraagt de tool het niet opnieuw. Zonder bevestiging staat "niet bevestigd" in het rapport.
 4. **Testcases goedkeuren.** Je ziet een lijst zoals deze:
 
 ```
@@ -167,9 +167,9 @@ Je keuze wordt per site bewaard in `runs/<domein>/testcases-keuze.json`. Bij een
 | --- | --- | --- |
 | Webshop | product zoeken en terugvinden in de resultaten | – |
 | Webshop | productpagina, één product in het mandje, mandje openen, naar de kassa; bij afhaling: kijkt of afhalen te kiezen is | "Bestelling plaatsen" (niets ingevuld) |
-| Reservaties | reservatieknoppen op de startpagina werken, formulier openen, invullen met testgegevens. Externe dienst (Zenchef, Resengo, Calendly ...): kijkt alleen of de module laadt | bevestigen |
-| Offerteaanvragen | offerteknoppen op de startpagina werken, formulier openen, alle velden invullen met testgegevens, knop staat klaar | verzenden |
-| Vitrinesite | via het menu naar Contact, daar staat telefoon, e-mail of formulier | – |
+| Booking website | reservatieknoppen op de startpagina werken, formulier openen, invullen met testgegevens. Externe dienst (Zenchef, Resengo, Calendly ...): kijkt alleen of de module laadt | bevestigen |
+| Quote request website | offerteknoppen op de startpagina werken, formulier openen, alle velden invullen met testgegevens, knop staat klaar | verzenden |
+| Company website | via het menu naar Contact, daar staat telefoon, e-mail of formulier | – |
 | Elke site | menu op gsm-formaat openen en een menu-item kiezen | – |
 
 Testgegevens zijn altijd herkenbaar: naam "Test Websitekeuring", e-mail test@websitekeuring.vlaanderen, telefoon 0470000000 en bij een bericht "TEST door websitekeuring.vlaanderen: dit formulier wordt niet verstuurd."

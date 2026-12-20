@@ -107,7 +107,7 @@ async function rapporten() {
 
 async function demo() {
   console.log('\nDe testsite draait op deze pc op http://localhost:4321 en bevat bewuste fouten.');
-  console.log('  1  Vereniging (vitrinesite met contactformulier)\n  2  Webshop (slager met afhaling)\n  3  Offerteaanvragen (installateur)\n  4  Reservaties (restaurant)');
+  console.log('  1  Vereniging (company website met contactformulier)\n  2  Webshop (slager met afhaling)\n  3  Quote request website (installateur)\n  4  Booking website (restaurant)');
   const k = await vraag('Welke testsite? [1] ', '1');
   const type = { 2: 'webshop', 3: 'offerte', 4: 'reservatie' }[k] || null;
   const hersteld = await jaNee('De herstelde versie (zonder de meeste fouten)?', false);
@@ -121,7 +121,7 @@ function hulp() {
   console.log(`
 Zo werkt een keuring
   1. De tool doorloopt de site zoals een bezoeker (alleen lezen, niets invullen of versturen).
-  2. Ze herkent het soort site (webshop, reservaties, offerteaanvragen of vitrinesite)
+  2. Ze herkent het soort site (webshop, booking website, quote request website of company website)
      en stelt testcases voor, met vaste klantreizen voor dat soort site.
   3. Jij kijkt de testcases na: aan- of uitvinken, sitetype corrigeren, eigen testcases toevoegen.
   In de veilige versie leest de tool alleen wat een bezoeker ziet: geen gevoelige adressen,

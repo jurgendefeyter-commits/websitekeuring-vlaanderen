@@ -57,11 +57,11 @@ const HULP = `Typ:  nummers om aan of uit te zetten (bv. 2 5 of 3-6)
 // De keuzes voor het sitetype. Een webshop krijgt er de doelgroep bij: de regels voor consumenten
 // (verkoopvoorwaarden, herroepingsrecht) gelden niet als de webshop alleen aan bedrijven verkoopt.
 const KEUZES = [
-  { type: 'webshop', doelgroep: 'consumenten', tekst: 'Webshop voor consumenten (particulieren kopen online)' },
-  { type: 'webshop', doelgroep: 'bedrijven', tekst: 'Webshop alleen voor bedrijven (B2B)' },
+  { type: 'webshop', doelgroep: 'consumenten', tekst: 'Webshop (B2C): particulieren kopen online' },
+  { type: 'webshop', doelgroep: 'bedrijven', tekst: 'Webshop (B2B): alleen bedrijven kopen online' },
   { type: 'reservatie', doelgroep: null, tekst: `${TYPES.reservatie.naam}: ${TYPES.reservatie.uitleg}` },
   { type: 'offerte', doelgroep: null, tekst: `${TYPES.offerte.naam}: ${TYPES.offerte.uitleg}` },
-  { type: 'vitrine', doelgroep: null, tekst: `${TYPES.vitrine.naam}: ${TYPES.vitrine.uitleg} Ook een bedrijfssite met "vraag een demo".` },
+  { type: 'vitrine', doelgroep: null, tekst: `${TYPES.vitrine.naam}: ${TYPES.vitrine.uitleg} Ook een B2B-site met "request a demo".` },
 ];
 
 // Vraagt de keurder het sitetype te bevestigen of te kiezen. Geeft { type, doelgroep } terug, of null bij Enter (niets gewijzigd).
