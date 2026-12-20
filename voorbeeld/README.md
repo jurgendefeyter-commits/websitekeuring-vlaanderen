@@ -1,7 +1,7 @@
 # Voorbeeldrapport (fictieve installateur)
 
 De voorbeeldrapporten op de site (`site/voorbeeld/`) komen van een echte keuring met de keuringstool
-(veilige versie, 19 december 2026, score 67) op een verzonnen website, `www.installateur-voorbeeld.be`. Dat domein bestaat niet.
+(veilige versie, 20 december 2026, met het blok Privacy en wettelijke vermeldingen, score 67) op een verzonnen website, `www.installateur-voorbeeld.be`. Dat domein bestaat niet.
 Er staan geen gegevens van klanten in.
 
 - `voorbeeldsite.js`: de fictieve site, met realistische fouten (dode menulink naar de offertepagina,
