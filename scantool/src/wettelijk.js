@@ -188,11 +188,14 @@ const noemt = (tekst, id) => (NOEM[id] || /$^/).test(tekst);
 
 // ---------- Bevindingen ----------
 const isWebshop = (st) => !!st && (st.type === 'webshop' || (st.ook || []).includes('webshop'));
+// Verkoopvoorwaarden en herroepingsrecht (boek VI WER) beschermen consumenten: ze gelden alleen voor een webshop
+// die aan particulieren verkoopt, niet voor een webshop alleen voor bedrijven of een gewone bedrijfssite.
+const { verkooptAanConsumenten } = require('./sitetype');
 // Sleutels beginnen met "wet|" zodat een herkeuring ze kan volgen.
 function bevindingen(scan) {
   const w = scan.wettelijk; if (!w) return [];
   const F = []; const add = (f) => F.push({ categorie: 'Privacy en wettelijk', pagina: '/', ...f });
-  const webshop = isWebshop(scan.sitetype);
+  const webshop = isWebshop(scan.sitetype); const consument = verkooptAanConsumenten(scan.sitetype);
   const volgers = w.diensten.filter((d) => d.volgtVooraf);
 
   if (volgers.length) add({ key: 'wet|volgen-zonder-toestemming', prioriteit: 'middel', aantal: volgers.length,
@@ -221,10 +224,10 @@ function bevindingen(scan) {
     klant: `Op de site staat geen ${ontbreekt.join(' en geen ')} van de onderneming. Wie online diensten of producten aanbiedt, moet duidelijk maken wie erachter zit en hoe men u bereikt.`,
     webbouwer: `Niet gevonden op de gescande pagina's: ${ontbreekt.join(', ')} (adres = postcode en straat met huisnummer). Verplicht: art. XII.6 WER.` });
 
-  if (webshop && !w.voorwaarden) add({ key: 'wet|verkoopvoorwaarden', prioriteit: 'middel', titel: 'Webshop zonder verkoopvoorwaarden',
+  if (consument && !w.voorwaarden) add({ key: 'wet|verkoopvoorwaarden', prioriteit: 'middel', titel: 'Webshop zonder verkoopvoorwaarden',
     klant: 'De webshop heeft geen link naar algemene voorwaarden of verkoopvoorwaarden. Klanten weten zo niet wat er geldt bij levering, betaling of een geschil.',
     webbouwer: 'Geen link met voorwaarden, terms of conditions gevonden. Precontractuele informatie: art. VI.45 WER.' });
-  if (webshop && !w.herroepLink && !w.herroepTekst) add({ key: 'wet|herroeping', prioriteit: 'middel', titel: 'Geen uitleg over het herroepingsrecht',
+  if (consument && !w.herroepLink && !w.herroepTekst) add({ key: 'wet|herroeping', prioriteit: 'middel', titel: 'Geen uitleg over het herroepingsrecht',
     klant: 'Nergens staat dat klanten een online aankoop binnen 14 dagen mogen terugsturen, en hoe ze dat doen. Ontbreekt die uitleg, dan kan de bedenktermijn voor de klant tot een jaar langer worden.',
     webbouwer: 'Geen tekst of link over herroeping, retour of bedenktijd gevonden. Art. VI.45 en VI.47 WER (modelformulier voor herroeping).' });
 
@@ -273,7 +276,8 @@ const ONDERDELEN = [
 ];
 function overzicht(scan, findings) {
   const w = scan.wettelijk; if (!w) return null;
-  const webshop = isWebshop(scan.sitetype);
+  const webshop = isWebshop(scan.sitetype); const consument = verkooptAanConsumenten(scan.sitetype);
+  const b2b = webshop && !consument;
   const heeft = (k) => findings.some((f) => f.key === `wet|${k}`);
   const volg = w.diensten.filter((d) => VOLGT.has(d.soort));
   const rijen = [
@@ -293,10 +297,11 @@ function overzicht(scan, findings) {
       uitleg: `Adres: ${w.adres ? 'ja' : 'niet gevonden'}. E-mail: ${w.email ? 'ja' : 'niet gevonden'}. Telefoon: ${w.telefoon ? 'ja' : 'niet gevonden'}.` },
     { onderdeel: 'identiteit', vraag: 'Vindt een bezoeker die gegevens vanaf de startpagina?', ok: w.contactOpHome || w.contactInMenu,
       uitleg: w.contactOpHome ? 'Ja, ze staan op de startpagina.' : w.contactInMenu ? 'Ja, via het menu-item Contact.' : 'Niet zonder zoeken.' },
-    { onderdeel: 'verkoop', vraag: 'Heeft de webshop verkoopvoorwaarden?', ok: !!w.voorwaarden, nvt: !webshop,
-      uitleg: !webshop ? (w.voorwaarden ? 'Geen webshop; er zijn wel voorwaarden.' : 'Geen webshop: niet verplicht, wel nuttig bij offertes.') : w.voorwaarden ? `Ja: "${w.voorwaarden.text}".` : 'Niet gevonden.' },
-    { onderdeel: 'verkoop', vraag: 'Legt de webshop uit hoe klanten iets terugsturen (14 dagen)?', ok: !heeft('herroeping'), nvt: !webshop,
-      uitleg: !webshop ? 'Geen webshop.' : heeft('herroeping') ? 'Niet gevonden.' : 'Ja.' },
+    { onderdeel: 'verkoop', vraag: 'Heeft de webshop verkoopvoorwaarden?', ok: !!w.voorwaarden, nvt: !consument,
+      uitleg: b2b ? (w.voorwaarden ? 'Webshop voor bedrijven; er zijn voorwaarden.' : 'Webshop alleen voor bedrijven: de regels voor consumenten gelden niet. Voorwaarden blijven wel nuttig.')
+        : !webshop ? (w.voorwaarden ? 'Geen webshop; er zijn wel voorwaarden.' : 'Geen webshop: niet verplicht, wel nuttig bij offertes.') : w.voorwaarden ? `Ja: "${w.voorwaarden.text}".` : 'Niet gevonden.' },
+    { onderdeel: 'verkoop', vraag: 'Legt de webshop uit hoe klanten iets terugsturen (14 dagen)?', ok: !heeft('herroeping'), nvt: !consument,
+      uitleg: b2b ? 'Niet van toepassing: het herroepingsrecht geldt alleen voor consumenten.' : !webshop ? 'Geen webshop.' : heeft('herroeping') ? 'Niet gevonden.' : 'Ja.' },
     { onderdeel: 'toegankelijk', vraag: 'Kan een bezoeker op de gsm inzoomen?', ok: !w.toegankelijkheid.zoomGeblokkeerd,
       uitleg: w.toegankelijkheid.zoomGeblokkeerd ? `Nee, inzoomen is uitgeschakeld.` : 'Ja.' },
     { onderdeel: 'toegankelijk', vraag: 'Hebben afbeeldingen en formuliervelden een beschrijving?', ok: !(w.toegankelijkheid.afbeeldingen >= 3 && w.toegankelijkheid.afbeeldingenZonderAlt / w.toegankelijkheid.afbeeldingen > 0.2) && !w.toegankelijkheid.veldenZonderLabel,

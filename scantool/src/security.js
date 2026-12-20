@@ -327,6 +327,12 @@ async function security(scan, { veilig = false } = {}) {
     else if (/p=none/i.test(dmRec)) M({ key: 'sec|dmarc', ernst: 'laag', titel: 'DMARC staat alleen op observeren', klant: 'Er is een DMARC-instelling, maar valse e-mails in uw naam worden nog niet tegengehouden.', tech: dmRec + '. Naar p=quarantine of p=reject gaan.', wie: 'Wie uw domein en e-mail beheert (hosting- of e-mailpartij)' });
   }
 
+  // Hoe volledig elk veiligheidsonderdeel gecontroleerd werd. In de veilige versie worden geen extra adressen
+  // opgevraagd: software, gegevenslekken en inloggen zijn dan maar beperkt gecontroleerd. Een onderdeel zonder
+  // meldingen krijgt dan geen 100 "in orde", maar "beperkt gecontroleerd" (zie summary.js).
+  out.dekking = { software: veilig ? 'beperkt' : 'volledig', lekken: veilig ? 'beperkt' : 'volledig', email: spf.error || dmarc.error ? 'niet' : 'volledig',
+    inloggen: veilig ? 'beperkt' : 'volledig', browser: scan.pages?.[0]?.headers ? 'volledig' : 'niet' };
+
   if (challenged.size) out.nietGecontroleerd.push(`${challenged.size} adressen: de server toonde een robotcontrole in plaats van de pagina (${[...challenged].slice(0, 4).join(', ')}${challenged.size > 4 ? ' …' : ''}). Wat daar staat, is niet beoordeeld.`);
 
   // 8. Certificaat

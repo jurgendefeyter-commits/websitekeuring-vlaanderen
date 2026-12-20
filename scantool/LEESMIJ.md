@@ -127,8 +127,9 @@ Typ het nummer en druk op Enter. Bij een vraag met `(J/n)` is Enter hetzelfde al
 ### Zo verloopt een keuring
 
 1. **Scan.** De tool bekijkt de pagina's en doet de passieve securitycontroles. Tegelijk kijkt ze na wat de wet vraagt: start de site met meten vóór de bezoeker toestemming gaf, is er een privacyverklaring, staat het ondernemingsnummer erop (en klopt het), staan adres en e-mail erop, heeft een webshop verkoopvoorwaarden en uitleg over terugsturen, en kan een bezoeker op de gsm inzoomen. Dat komt in het rapport onder "Privacy en wettelijke vermeldingen" en in de samenvatting als aparte score.
-2. **Sitetype.** De tool herkent het soort site en zegt waaraan, bijvoorbeeld "WooCommerce gevonden in de broncode; 2 productpagina's met een knop om te bestellen".
-3. **Testcases goedkeuren.** Je ziet een lijst zoals deze:
+2. **Sitetype.** De tool herkent het soort site en zegt waaraan, bijvoorbeeld "WooCommerce gevonden in de broncode; 2 productpagina's met een knop om te bestellen". Een webshop wordt het pas met echt winkelbewijs (mandje, productpagina of bestelknop). Alleen een winkelscript in de broncode geeft "mogelijk webshop".
+3. **Sitetype bevestigen.** Daarna vraagt de tool altijd: "Wat voor site is dit?" Kies 1 voor een webshop voor consumenten, 2 voor een webshop alleen voor bedrijven (B2B), of reservaties, offerte of vitrinesite (ook een bedrijfssite met "vraag een demo"). Enter houdt wat de tool herkende. Het type bepaalt welke regels gelden: verkoopvoorwaarden en het herroepingsrecht (14 dagen) worden alleen nagekeken bij een webshop voor consumenten. Je keuze wordt per site bewaard; bij een herkeuring vraagt de tool het niet opnieuw. Zonder bevestiging staat "niet bevestigd" in het rapport.
+4. **Testcases goedkeuren.** Je ziet een lijst zoals deze:
 
 ```
  Nr  Kies  Prio    Testcase
@@ -157,8 +158,8 @@ Typ het nummer en druk op Enter. Bij een vraag met `(J/n)` is Enter hetzelfde al
 
 Je keuze wordt per site bewaard in `runs/<domein>/testcases-keuze.json`. Bij een herkeuring vraagt de tool "Dezelfde testcases als bij de vorige keuring gebruiken?", zodat de vergelijking eerlijk blijft.
 
-4. **Playwright-tests.** De gekozen testcases lopen in een onzichtbare browser.
-5. **Rapport.** Zoals vroeger, met het sitetype bovenaan en de klantreizen bij "Geteste klantprocessen".
+5. **Playwright-tests.** De gekozen testcases lopen in een onzichtbare browser.
+6. **Rapport.** Zoals vroeger, met het sitetype bovenaan (en of je het bevestigde) en de klantreizen bij "Geteste klantprocessen". Veiligheidsonderdelen die in de veilige versie maar deels gecontroleerd werden en niets opleverden, staan als "beperkt gecontroleerd" zonder score, in plaats van 100 "in orde".
 
 ### Klantreizen per sitetype
 

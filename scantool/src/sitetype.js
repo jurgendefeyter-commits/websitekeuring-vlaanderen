@@ -3,14 +3,15 @@
 // Een site kan meer dan één type hebben (bv. een slager met webshop en afhaling): het sterkste type
 // is het hoofdtype, de andere staan in `ook`.
 
-// Bekende diensten die in de broncode of in een iframe te zien zijn.
+// Bekende diensten die in de broncode of in een iframe te zien zijn. Elk patroon moet een duidelijk spoor van die
+// dienst zijn: een los woorddeel is niet genoeg (het oude Magento-patroon "mage/" vond ook elk "image/").
 const DIENSTEN = [
   ['WooCommerce', 'webshop', /woocommerce|wc-ajax|wc-blocks|\/wc\/store\//i],
   ['Shopify', 'webshop', /cdn\.shopify|shopify\.com|myshopify/i],
   ['Lightspeed eCom', 'webshop', /webshopapp\.com|lightspeed(hq)?\.com/i],
   ['Wix Stores', 'webshop', /wixstores|ecom\.wix/i],
   ['PrestaShop', 'webshop', /prestashop/i],
-  ['Magento', 'webshop', /mage\/|magento/i],
+  ['Magento', 'webshop', /\/static\/(version\d+\/)?frontend\/[\w-]+\/[\w-]+\/|\/skin\/frontend\/|\/js\/mage\/|\/Magento_[A-Z]\w*\/|(^|[^a-z])magento([^a-z]|$)/i],
   ['Mollie', 'webshop', /mollie\.com/i],
   ['Zenchef', 'reservatie', /zenchef/i],
   ['Resengo', 'reservatie', /resengo/i],
@@ -71,6 +72,12 @@ function sitetype(scan) {
   if (pages.some((p) => (p.kernwoorden || []).some((w) => /offerte|prijsaanvraag|vrijblijvend|bestek/.test(w)))) plus('offerte', 1, 'woorden als "offerte" of "vrijblijvend" in de tekst');
 
   const afhaling = pages.some((p) => (p.kernwoorden || []).some((w) => /afhal|collect/.test(w)));
+  // Webshop alleen met echt winkelbewijs: een productpagina met bestelknop, een mandje, een link naar de kassa, de
+  // opmaak van een winkelsysteem of een Shopify-winkel. Alleen een spoor in de broncode (een script van een
+  // winkelsysteem of een betaaldienst) maakt het hoogstens "mogelijk een webshop"; de keurder beslist.
+  const winkelbewijs = signalen.webshop.some((s) => !/gevonden in de broncode/.test(s));
+  const mogelijk = [];
+  if (punten.webshop > 0 && !winkelbewijs) { mogelijk.push({ type: 'webshop', signalen: signalen.webshop.slice() }); punten.webshop = 0; }
   const lijst = Object.entries(punten).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]);
   const type = lijst[0]?.[0] || 'vitrine';
   const zekerheid = type === 'vitrine' ? (Object.values(punten).some((n) => n > 0) ? 'waarschijnlijk' : 'zeker') : punten[type] >= 6 ? 'zeker' : 'waarschijnlijk';
@@ -78,8 +85,25 @@ function sitetype(scan) {
     type, naam: TYPES[type].naam, uitleg: TYPES[type].uitleg, zekerheid,
     ook: lijst.slice(1).map(([t]) => t),
     signalen: type === 'vitrine' ? ['geen webshop, reservatie of offerteaanvraag gevonden'] : signalen[type],
-    punten, diensten, afhaling,
+    punten, diensten, afhaling, mogelijk, bevestigd: false, doelgroep: null,
   };
 }
 
-module.exports = { sitetype, herkenDiensten, TYPES };
+// Naam van het sitetype zoals het in de rapporten staat, met de doelgroep als die gekend is.
+function typeNaam(st) {
+  if (!st) return '';
+  if (st.type === 'webshop' && st.doelgroep === 'bedrijven') return 'Webshop voor bedrijven (B2B)';
+  if (st.type === 'webshop' && st.doelgroep === 'consumenten') return 'Webshop voor consumenten';
+  return st.naam;
+}
+// Hoe zeker het sitetype is: bevestigd door de keurder, of alleen door de tool herkend.
+function typeZekerheid(st) {
+  if (!st) return '';
+  if (st.bevestigd) return 'bevestigd door de keurder';
+  return st.zekerheid === 'zeker' ? 'herkend door de tool, niet nagekeken' : 'waarschijnlijk, niet nagekeken';
+}
+// Gelden de consumentenregels voor een webshop (verkoopvoorwaarden, herroepingsrecht)?
+// Niet bij een webshop die alleen aan bedrijven verkoopt.
+const verkooptAanConsumenten = (st) => !!st && (st.type === 'webshop' || (st.ook || []).includes('webshop')) && st.doelgroep !== 'bedrijven';
+
+module.exports = { sitetype, herkenDiensten, TYPES, typeNaam, typeZekerheid, verkooptAanConsumenten };
