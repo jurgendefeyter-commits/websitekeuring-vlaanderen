@@ -133,13 +133,13 @@ Typ het nummer en druk op Enter. Bij een vraag met `(J/n)` is Enter hetzelfde al
 
 ```
  Nr  Kies  Prio    Testcase
-  1  [x]   hoog    Alle menu-items openen een werkende pagina  /
-  2  [x]   middel  Zoekfunctie geeft een resultatenpagina  /
-  3  [x]   hoog    Contactformulier weigert een lege inzending  /contact
-  4  [-]   hoog    Contactformulier komt echt aan bij de eigenaar  /contact  (na afspraak, niet automatisch)
-  6  [x]   hoog    Klantreis webshop: klant zoekt een product en vindt het  /
-  7  [x]   hoog    Klantreis webshop: product in het mandje en door tot vlak vóór betalen (met afhaling)  /product/rundsgehakt/  !! Legt één product in een winkelmandje (geen bestelling).
-  8  [x]   middel  Klantreis gsm: het menu werkt op een smartphone  /
+  1  [x]   High    Alle menu-items openen een werkende pagina  /
+  2  [x]   Medium  Zoekfunctie geeft een resultatenpagina  /
+  3  [x]   High    Contactformulier weigert een lege inzending  /contact
+  4  [-]   High    Contactformulier komt echt aan bij de eigenaar  /contact  (na afspraak, niet automatisch)
+  6  [x]   High    Klantreis webshop: klant zoekt een product en vindt het  /
+  7  [x]   High    Klantreis webshop: product in het mandje en door tot vlak vóór betalen (met afhaling)  /product/rundsgehakt/  !! Legt één product in een winkelmandje (geen bestelling).
+  8  [x]   Medium  Klantreis gsm: het menu werkt op een smartphone  /
 ```
 
 `[x]` wordt uitgevoerd, `[ ]` niet, `[-]` kan niet automatisch. Wat je kunt typen:
