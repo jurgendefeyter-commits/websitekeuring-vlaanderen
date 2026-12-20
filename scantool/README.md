@@ -7,7 +7,7 @@ Een eenvoudige, werkende demo van de Websitekeuring uit de conceptnota:
 3. **Testcases** (`src/identify.js`, `src/klantreizen.js`): de basiscases (menu, formulieren, zoeken, contactgegevens) plus vaste klantreizen per sitetype, zoals product in het mandje tot vlak vóór betalen, of een offerteformulier invullen tot vlak vóór verzenden.
 4. **Goedkeuren** (`src/goedkeuren.js`): de keurder vinkt aan of uit, corrigeert het sitetype en voegt eigen testcases toe. De keuze wordt per site bewaard voor de herkeuring.
 5. **Playwright-tests** (`tests/keuring.spec.js`, `tests/klantreizen.js`).
-6. **Rapport**: een Nederlandstalig HTML-rapport met een samenvatting voor de zaakvoerder en meetgegevens voor de webbouwer. Een volgende run op dezelfde site toont per bevinding of ze **nieuw**, **open** of **hersteld** is (herkeuring).
+6. **Rapport**: een Nederlandstalig HTML-rapport met een samenvatting voor de zaakvoerder en meetgegevens voor de webdeveloper. Een volgende run op dezelfde site toont per bevinding of ze **nieuw**, **open** of **hersteld** is (herkeuring).
 
 Twee versies: **veilig** (standaard; alleen wat een bezoeker ziet, trage crawl, geen gevoelige paden, geen lege formulieren, geen mandje) en **uitgebreid** (`--uitgebreid`). Het menu (`npm start`, `src/menu.js`) vraagt de versie bij het opstarten en bundelt keuring, herkeuring, testcases kiezen, rapporten openen, de lekkendatabank bijwerken en de testsites. Volledige uitleg voor gebruik op een eigen pc: `LEESMIJ.md`.
 

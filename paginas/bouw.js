@@ -67,7 +67,7 @@ ${p.intro || ''}
 <aside class="side" aria-label="Gratis websitekeuring aanvragen">
 <b class="big">Gratis</b>
 <p class="note" style="margin-top:6px">tijdens de proefperiode, volledig vrijblijvend</p>
-<ul class="ticks">${(p.zijkant || ['Samenvatting voor u, technisch rapport voor uw webbouwer', 'Rapport binnen 5 werkdagen', 'Geen abonnement, geen verkoop van herstellingen']).map((x) => `<li>${x}</li>`).join('')}</ul>
+<ul class="ticks">${(p.zijkant || ['Samenvatting voor u, technisch rapport voor uw webdeveloper', 'Rapport binnen 5 werkdagen', 'Geen abonnement, geen verkoop van herstellingen']).map((x) => `<li>${x}</li>`).join('')}</ul>
 </aside>
 </div>
 

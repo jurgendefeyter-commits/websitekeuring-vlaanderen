@@ -118,8 +118,8 @@ async function apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders }) {
       }
     } } catch { /* geen API-index */ }
   if (actieRoutes.length) M({ key: 'sec|api-actie', ernst: 'laag', zekerheid: 'aanwijzing', titel: 'Koppeling met actie-adressen zichtbaar in de API',
-    klant: 'De koppelingsdienst van uw site toont adressen die een taak starten, zoals synchroniseren of wissen. Laat de webbouwer nagaan of die alleen werken voor wie dat mag.',
-    tech: actieRoutes.slice(0, 6).join(', ') + `${actieRoutes.length > 6 ? ` en ${actieRoutes.length - 6} meer` : ''}. Uit /wp-json/ gelezen; niet geopend en niet uitgeprobeerd (OWASP API5:2023). Nagaan of elke route een permission_callback heeft.`, wie: 'Webbouwer' });
+    klant: 'De koppelingsdienst van uw site toont adressen die een taak starten, zoals synchroniseren of wissen. Laat de webdeveloper nagaan of die alleen werken voor wie dat mag.',
+    tech: actieRoutes.slice(0, 6).join(', ') + `${actieRoutes.length > 6 ? ` en ${actieRoutes.length - 6} meer` : ''}. Uit /wp-json/ gelezen; niet geopend en niet uitgeprobeerd (OWASP API5:2023). Nagaan of elke route een permission_callback heeft.`, wie: 'Webdeveloper' });
 
   // 3. Persoonsgegevens in antwoorden die een anonieme bezoeker krijgt (BOPLA, passief)
   const targets = []; if (out.gegevens.apiNamespaces) { targets.push('/wp-json/wp/v2/comments?per_page=20');
@@ -129,8 +129,8 @@ async function apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders }) {
     add(t, 'vaste controle', { status: r.status, velden: a.velden.slice(0, 12), records: a.records });
     if (a.gevoelig.length) { apiFound.push(`${t}: ${a.records} records met ${a.gevoelig.join(', ')}`); inventaris.get(t).note(`persoonsvelden: ${a.gevoelig.join(', ')} (${a.records} records)`); } } catch { /* geen */ } }
   if (apiFound.length) M({ key: 'sec|api-velden', ernst: 'middel', zekerheid: 'aanwijzing', titel: 'Koppeling toont mogelijk persoonsgegevens',
-    klant: 'Een koppeling achter de schermen van uw site toont mogelijk gegevens zoals e-mailadressen of telefoonnummers die op de pagina zelf niet staan. Laat de webbouwer nagaan of dat de bedoeling is.',
-    tech: [...new Set(apiFound)].slice(0, 5).join(' · ') + '. Alleen veldnamen en aantallen bewaard, geen waarden (OWASP API3:2023). Te bevestigen: openbaar bedoeld is geen bevinding. Is het een echt lek van klantgegevens, dan beslist de eigenaar of het een meldplichtig datalek is.', wie: 'Webbouwer' });
+    klant: 'Een koppeling achter de schermen van uw site toont mogelijk gegevens zoals e-mailadressen of telefoonnummers die op de pagina zelf niet staan. Laat de webdeveloper nagaan of dat de bedoeling is.',
+    tech: [...new Set(apiFound)].slice(0, 5).join(' · ') + '. Alleen veldnamen en aantallen bewaard, geen waarden (OWASP API3:2023). Te bevestigen: openbaar bedoeld is geen bevinding. Is het een echt lek van klantgegevens, dan beslist de eigenaar of het een meldplichtig datalek is.', wie: 'Webdeveloper' });
 
   // 4. Publieke API-documentatie en testconsoles (vaste korte lijst, alleen GET)
   const docs = [];
@@ -145,13 +145,13 @@ async function apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders }) {
   }
   if (docs.length) M({ key: 'sec|api-docs', ernst: 'laag', zekerheid: 'vastgesteld', titel: 'Beschrijving van de API is publiek',
     klant: 'Een volledige beschrijving van de koppelingen van uw site staat publiek online. Dat is soms de bedoeling, maar het toont een buitenstaander ook precies waar hij moet zoeken.',
-    tech: docs.join(', ') + '. Alleen vastgesteld dat de pagina bestaat, niets uitgeprobeerd (OWASP API9:2023). Afschermen als ze niet voor het publiek bedoeld is; een testconsole hoort niet op productie.', wie: 'Webbouwer' });
+    tech: docs.join(', ') + '. Alleen vastgesteld dat de pagina bestaat, niets uitgeprobeerd (OWASP API9:2023). Afschermen als ze niet voor het publiek bedoeld is; een testconsole hoort niet op productie.', wie: 'Webdeveloper' });
 
   // 5. Foutmeldingen met technische details in API-antwoorden
   const fouten = crawl.filter((c) => c.fouten?.length).map((c) => `${c.adres} (${c.fouten.join(', ')})`);
   if (fouten.length) M({ key: 'sec|api-fout', ernst: 'middel', zekerheid: 'vastgesteld', titel: 'Koppeling geeft technische foutmeldingen prijs',
     klant: 'Een koppeling van uw site toont bij een fout technische details, zoals de databank of mappen op de server. Dat helpt een aanvaller om gericht te zoeken.',
-    tech: [...new Set(fouten)].slice(0, 5).join(' · ') + '. Gezien in antwoorden die de site zelf opvroeg; geen fout uitgelokt. Fouten loggen op de server en de bezoeker een algemene melding tonen (OWASP API8:2023).', wie: 'Webbouwer' });
+    tech: [...new Set(fouten)].slice(0, 5).join(' · ') + '. Gezien in antwoorden die de site zelf opvroeg; geen fout uitgelokt. Fouten loggen op de server en de bezoeker een algemene melding tonen (OWASP API8:2023).', wie: 'Webdeveloper' });
 
   // 6. CORS: wat de API zelf terugstuurt (niet getest met een vreemd domein)
   const cors = [];
@@ -164,7 +164,7 @@ async function apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders }) {
   }
   if (cors.length) M({ key: 'sec|api-cors', ernst: cors.some((x) => x.ernst === 'middel') ? 'middel' : 'laag', zekerheid: 'aanwijzing', titel: 'Koppeling staat open voor andere websites',
     klant: 'Een koppeling van uw site laat andere websites toe om haar antwoorden uit te lezen. Als daar gegevens van klanten in zitten, kan een andere site die meelezen.',
-    tech: [...new Set(cors.map((x) => x.t))].slice(0, 5).join(' · ') + '. Alleen de headers gelezen die de site zelf stuurde; niet getest met een vreemd domein (OWASP API8:2023). Alleen eigen domeinen toelaten.', wie: 'Webbouwer' });
+    tech: [...new Set(cors.map((x) => x.t))].slice(0, 5).join(' · ') + '. Alleen de headers gelezen die de site zelf stuurde; niet getest met een vreemd domein (OWASP API8:2023). Alleen eigen domeinen toelaten.', wie: 'Webdeveloper' });
 
   // 7. Software en versies in de headers van API-antwoorden (verschillend van de homepagina)
   const apiVersie = new Set();
@@ -173,7 +173,7 @@ async function apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders }) {
   }
   if (apiVersie.size) M({ key: 'sec|api-versie-headers', ernst: 'laag', zekerheid: 'vastgesteld', titel: 'De koppeling toont welke software en versie ze gebruikt',
     klant: 'De koppeling achter uw site vertelt welke software en versie ze gebruikt. Dat helpt aanvallers om gericht naar bekende lekken te zoeken.',
-    tech: [...apiVersie].slice(0, 5).join(' · ') + ' (op API-adressen, anders dan op de homepagina). Versie-info verbergen.', wie: 'Webbouwer of hostingpartij' });
+    tech: [...apiVersie].slice(0, 5).join(' · ') + ' (op API-adressen, anders dan op de homepagina). Versie-info verbergen.', wie: 'Webdeveloper of hostingpartij' });
 
   // 8. Externe diensten die de browser aanroept, en hun sleutels (nooit gebruikt)
   const extern = new Map();
@@ -185,7 +185,7 @@ async function apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders }) {
   const metSleutel = out.gegevens.externeDiensten.filter((x) => x.bekend.length);
   if (metSleutel.length) M({ key: 'sec|api-sleutel-extern', ernst: 'te beoordelen', zekerheid: 'aanwijzing', titel: 'Sleutel van een externe dienst zichtbaar',
     klant: 'Uw site gebruikt een externe dienst (bijvoorbeeld een kaart) met een sleutel die iedereen kan zien. Dat is normaal, maar de sleutel moet beperkt zijn tot uw eigen website, anders kunnen anderen hem op uw kosten gebruiken.',
-    tech: metSleutel.map((x) => `${x.dienst}: ${x.bekend.join(', ')} (${x.sleutels.join(', ')})`).join(' · ') + '. De sleutel is niet gebruikt of uitgeprobeerd. In het beheerpaneel van de dienst nagaan of hij beperkt is tot het eigen domein (OWASP API10:2023).', wie: 'Webbouwer' });
+    tech: metSleutel.map((x) => `${x.dienst}: ${x.bekend.join(', ')} (${x.sleutels.join(', ')})`).join(' · ') + '. De sleutel is niet gebruikt of uitgeprobeerd. In het beheerpaneel van de dienst nagaan of hij beperkt is tot het eigen domein (OWASP API10:2023).', wie: 'Webdeveloper' });
 
   // 9. Beschermingslagen (alleen ter info)
   out.gegevens.apiBescherming = [...new Set([...BESCHERMING.filter(([t]) => t(homeHeaders)).map(([, n]) => n), ...crawl.flatMap((c) => c.bescherming || [])])];
