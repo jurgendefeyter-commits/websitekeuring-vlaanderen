@@ -5,6 +5,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const fmt = (iso) => new Date(iso).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long', timeStyle: 'short' });
 const badge = (p) => `<span class="b b-${p.replace(' ', '-')}">${esc(p)}</span>`;
 const { scoreSite, SUB, subOf } = require('./summary');
+const wettelijk = require('./wettelijk');
 const st = (s) => `<span class="s s-${s}">${esc(s)}</span>`;
 
 function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [], vorigeModus = null }) {
@@ -30,7 +31,7 @@ tr:last-child td{border-bottom:0}code,.mono{font:12.5px ui-monospace,SFMono-Regu
 .b,.s{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
 .b-hoog{background:#fde2e1;color:#9b1c1c}.b-middel{background:#fdefd8;color:#8a4b00}.b-laag{background:#e6eef7;color:#1f4f7a}.b-te-beoordelen{background:#eceef2;color:#4a5160}
 .s-nieuw{background:#fde2e1;color:#9b1c1c}.s-open{background:#fdefd8;color:#8a4b00}.s-hersteld{background:#dcf3e3;color:#1c6b3a}.s-gevonden{background:#eceef2;color:#4a5160}
-.ok{color:#1c6b3a;font-weight:600}.nok{color:#9b1c1c;font-weight:600}.note{background:#fff;border-left:4px solid var(--accent);padding:12px 16px;border-radius:4px;color:var(--mute);font-size:14px}
+.ok{color:#1c6b3a;font-weight:600}.warn{color:#b45d00;font-weight:600}.nok{color:#9b1c1c;font-weight:600}.note{background:#fff;border-left:4px solid var(--accent);padding:12px 16px;border-radius:4px;color:var(--mute);font-size:14px}
 ol.fb{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 14px 14px 36px}ol.fb li{margin:6px 0}
 @page{size:A4;margin:14mm}@media print{body{background:#fff}main{padding:0}details{display:block}}
 details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}img.shot{max-width:100%;border:1px solid var(--line);margin-top:6px}
@@ -60,6 +61,8 @@ ${fixed.map((f) => `<tr><td>${badge(f.prioriteit)}</td><td>${esc(f.klant)}</td><
 <p class="meta">De score Veiligheid (${veilig.score}) is die van het zwakste onderdeel. Een aanwijzing (bv. een versie met een gekend lek, niet uitgeprobeerd) telt voor de helft.</p>
 <table><tr><th>Onderdeel</th><th>Score</th><th>Toestand</th><th>Meldingen</th></tr>
 ${SUB.map((x) => { const v = veilig.subs[x.id]; return `<tr><td>${x.naam}</td><td>${v.score}</td><td style="color:${v.licht.c};font-weight:600">${v.licht.t}</td><td>${v.items.length ? v.items.map((f) => esc(f.titel || f.key)).join('<br>') : '–'}</td></tr>`; }).join('')}</table>
+
+${privacySection(scan, cur)}
 
 <h2>Geteste klantprocessen</h2>
 <p class="meta">Klantreizen volgen de weg van een echte klant en stoppen vlak vóór de laatste klik: er werd niets besteld, betaald, gereserveerd of verstuurd.${auto.some((c) => c.data?.mandje) ? ' Voor de webshop werd één product in een winkelmandje gelegd; dat is geen bestelling.' : ''}</p>
@@ -111,6 +114,23 @@ ${scan.robotsDisallow.length ? ` Volgens robots.txt werden deze paden overgeslag
 </main></body></html>`;
 }
 
+
+// Privacy en wettelijke vermeldingen: per vraag een antwoord, en de diensten van derden die de site laadt.
+function privacySection(scan, cur) {
+  const ov = wettelijk.overzicht(scan, cur); if (!ov) return '';
+  const KL = { 'in orde': 'ok', 'actie nodig': 'nok', 'kan beter': 'warn' };
+  const naam = (id) => wettelijk.ONDERDELEN.find((x) => x.id === id).naam;
+  return `<h2>Privacy en wettelijke vermeldingen</h2>
+<p class="meta">Wat de wet van elke ondernemingswebsite vraagt, en of bezoekers gevolgd worden voor ze toestemming gaven. Alles is gelezen zoals een nieuwe bezoeker de site ziet: er werd niet op de cookiebanner geklikt en niets ingevuld. Dit is een technische vaststelling, geen juridisch advies.</p>
+<table><tr><th style="width:18%">Onderdeel</th><th style="width:30%">Vraag</th><th style="width:9%">Antwoord</th><th>Toelichting</th></tr>
+${ov.rijen.map((r, i) => `<tr><td>${i === 0 || ov.rijen[i - 1].onderdeel !== r.onderdeel ? `<b>${esc(naam(r.onderdeel))}</b><br><span class="${KL[ov.onderdelen.find((x) => x.id === r.onderdeel).toestand] || 'meta'}">${esc(ov.onderdelen.find((x) => x.id === r.onderdeel).toestand)}</span>` : ''}</td>
+<td>${esc(r.vraag)}</td><td>${r.nvt ? '<span class="meta">n.v.t.</span>' : r.ok ? '<span class="ok">✓ in orde</span>' : '<span class="nok">✗ aandacht</span>'}</td><td>${esc(r.uitleg)}</td></tr>`).join('')}</table>
+${ov.diensten.length ? `<h3 style="font-size:16px;margin:20px 0 8px">Diensten van derden die de site laadt</h3>
+<table><tr><th>Dienst</th><th>Waarvoor</th><th>Volgt al vóór toestemming?</th><th>Cookies gezet</th><th>Gezien op</th></tr>
+${ov.diensten.map((d) => `<tr><td>${esc(d.naam)}</td><td>${esc(d.soort)}</td><td>${d.volgtVooraf ? '<span class="nok">Ja</span>' : d.onzeker ? '<span class="meta">niet te beoordelen (laadde niet op de meetlocatie)</span>' : d.anoniem ? 'Nee (alleen anonieme signalen)' : ['bezoekersstatistieken', 'advertenties en remarketing', 'klik- en scrolgedrag'].includes(d.soort) ? '<span class="ok">Nee</span>' : '<span class="meta">niet beoordeeld</span>'}</td>
+<td class="mono">${esc(d.cookies.join(', ') || '–')}</td><td class="mono">${esc(d.paginas.join(', ') || '–')}</td></tr>`).join('')}</table>
+<p class="meta">Ingebedde inhoud (video's, kaarten) kan ook cookies zetten; dat staat in de kolom "Cookies gezet". Of de site stopt met volgen nadat een bezoeker weigert, werd niet getest: daarvoor zou de keuring op de banner moeten klikken.</p>` : '<p class="meta">Er werden geen diensten van derden voor statistieken, advertenties of ingebedde inhoud gevonden.</p>'}`;
+}
 
 // Bijlage: alle API-adressen die de keuring zag, met bron en "openbaar bedoeld?" (voorstel 3).
 function apiSection(scan) {

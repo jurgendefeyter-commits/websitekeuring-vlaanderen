@@ -1,6 +1,7 @@
 // Zet scan- en testresultaten om in bevindingen met een vaste sleutel,
 // zodat een herkeuring kan tonen wat hersteld, open of nieuw is.
 const path = require('path');
+const wettelijk = require('./wettelijk');
 
 const IMPACT = {
   menu: 'Niet alle menu-items werken foutloos. Bezoekers die via het menu navigeren, lopen tegen een fout aan.',
@@ -155,6 +156,9 @@ function buildFindings(scan, cases, tests, runDir) {
       klant: (c.type === 'klantreis' ? IMPACT_REIS[c.reis] : IMPACT[c.type]) || `Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
       screenshot: t.screenshot ? path.relative(runDir, t.screenshot) : null });
   }
+  // Privacy en wettelijke vermeldingen (cookietoestemming, privacyverklaring, ondernemingsnummer, webshopregels, toegankelijkheid).
+  for (const f of wettelijk.bevindingen(scan)) add(f);
+  for (const d of scan.wettelijk?.diensten || []) if (d.onzeker) unchecked.add(`${d.naam}: of het al meet vóór toestemming (het script laadde niet vanaf de meetlocatie)`);
   // Dubbele sleutels samenvoegen
   const uniq = new Map(); for (const f of F) if (!uniq.has(f.key)) uniq.set(f.key, f);
   const order = { hoog: 0, middel: 1, laag: 2, 'te beoordelen': 3 };
@@ -167,12 +171,13 @@ function buildFindings(scan, cases, tests, runDir) {
 // ze werden gewoon niet opnieuw gecontroleerd.
 const ALLEEN_UITGEBREID = /^(sec\|(bestand\||directory-listing|login-publiek|php-|wp-gebruikers|wp-readme|xmlrpc|api-|plugin-lek|cms-lek|plugin-versies)|test\|formulier-validatie|test\|klantreis\|webshop-bestellen\|)/;
 
-function compare(current, previous, { veilig = false } = {}) {
+// nieuweControles: sleutels van controles die de vorige keuring nog niet deed. Die tonen we als "gevonden", niet als "nieuw".
+function compare(current, previous, { veilig = false, nieuweControles = null } = {}) {
   if (!previous) return { current: current.map((f) => ({ ...f, status: 'gevonden' })), fixed: [], overgeslagen: [] };
   const prevKeys = new Set(previous.map((f) => f.key)); const curKeys = new Set(current.map((f) => f.key));
   const weg = previous.filter((f) => !curKeys.has(f.key));
   const overgeslagen = veilig ? weg.filter((f) => ALLEEN_UITGEBREID.test(f.key)) : [];
-  return { current: current.map((f) => ({ ...f, status: prevKeys.has(f.key) ? 'open' : 'nieuw' })),
+  return { current: current.map((f) => ({ ...f, status: prevKeys.has(f.key) ? 'open' : nieuweControles && nieuweControles.test(f.key) ? 'gevonden' : 'nieuw' })),
     fixed: weg.filter((f) => !overgeslagen.includes(f)).map((f) => ({ ...f, status: 'hersteld' })), overgeslagen };
 }
 

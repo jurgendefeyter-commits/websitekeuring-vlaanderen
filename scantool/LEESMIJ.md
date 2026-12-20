@@ -126,7 +126,7 @@ Typ het nummer en druk op Enter. Bij een vraag met `(J/n)` is Enter hetzelfde al
 
 ### Zo verloopt een keuring
 
-1. **Scan.** De tool bekijkt de pagina's en doet de passieve securitycontroles.
+1. **Scan.** De tool bekijkt de pagina's en doet de passieve securitycontroles. Tegelijk kijkt ze na wat de wet vraagt: start de site met meten vóór de bezoeker toestemming gaf, is er een privacyverklaring, staat het ondernemingsnummer erop (en klopt het), staan adres en e-mail erop, heeft een webshop verkoopvoorwaarden en uitleg over terugsturen, en kan een bezoeker op de gsm inzoomen. Dat komt in het rapport onder "Privacy en wettelijke vermeldingen" en in de samenvatting als aparte score.
 2. **Sitetype.** De tool herkent het soort site en zegt waaraan, bijvoorbeeld "WooCommerce gevonden in de broncode; 2 productpagina's met een knop om te bestellen".
 3. **Testcases goedkeuren.** Je ziet een lijst zoals deze:
 
