@@ -63,7 +63,7 @@ section{padding:64px 0}
 .get{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
 .get div{background:#1c1e21;border-top:3px solid var(--acc);padding:22px}
 .get ul{margin:8px 0 0;padding-left:18px;color:#b3b8c0;font-size:15.5px}.get li{margin:4px 0}
-.checks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:26px}
+.checks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:26px}
 .checks div{background:var(--card);border-radius:10px;padding:18px;border:1px solid var(--line)}
 .checks p{font-size:15px;color:var(--mute);margin:0}
 .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:26px}
@@ -147,14 +147,14 @@ footer{padding:26px 0 36px;font-size:14px;color:var(--mute)}
 <p>Dit is wat u ontvangt. Het voorbeeld gaat over een verzonnen installateur. De keuring zelf is echt uitgevoerd, met dezelfde keuringstool en dezelfde rapporten die u krijgt.</p>
 <div class="dl">
 <a class="doc" href="/voorbeeld/voorbeeld-samenvatting-zaakvoerder.pdf" download><img src="/voorbeeld/voorbeeld-samenvatting.webp" alt="Eerste pagina van de voorbeeldsamenvatting" width="150" height="150" loading="lazy"><div><span class="who">Voor de zaakvoerder</span><h3>Samenvatting van één pagina</h3><p>Score op 100 en per onderdeel, wat goed is, wat eerst moet gebeuren en wie het oplost.</p><span class="lnk">Download de voorbeeldsamenvatting (PDF, 1 pagina)</span></div></a>
-<a class="doc" href="/voorbeeld/voorbeeld-technisch-rapport-webbouwer.pdf" download><img src="/voorbeeld/voorbeeld-rapport.webp" alt="Eerste pagina van het technische voorbeeldrapport" width="150" height="150" loading="lazy"><div><span class="who">Voor de webbouwer</span><h3>Technisch rapport</h3><p>Elke bevinding met pagina, meetwaarde, tijdstip en schermafbeelding, plus de geteste klantprocessen.</p><span class="lnk">Download het technische voorbeeldrapport (PDF, 6 pagina's)</span></div></a>
+<a class="doc" href="/voorbeeld/voorbeeld-technisch-rapport-webbouwer.pdf" download><img src="/voorbeeld/voorbeeld-rapport.webp" alt="Eerste pagina van het technische voorbeeldrapport" width="150" height="150" loading="lazy"><div><span class="who">Voor de webbouwer</span><h3>Technisch rapport</h3><p>Elke bevinding met pagina, meetwaarde, tijdstip en schermafbeelding, plus de geteste klantprocessen.</p><span class="lnk">Download het technische voorbeeldrapport (PDF, 9 pagina's)</span></div></a>
 </div>
 <div class="term"><b>Binnen 5 werkdagen</b><span>ontvangt u de samenvatting en het technische rapport samen per e-mail, gerekend vanaf de dag dat ik uw aanvraag bevestig.</span></div>
 </div></section>
 
 <section style="padding-top:0"><div class="w">
 <h2>Wat ik nakijk</h2>
-<p>Dezelfde vijf onderdelen staan op uw rapport, elk met een score en een korte uitleg.</p>
+<p>Dezelfde zes onderdelen staan op uw rapport, elk met een score en een korte uitleg.</p>
 <div class="checks" id="checks"></div>
 <a class="morelink" href="/website-laten-testen/">Hoe ik test, met voorbeelden van fouten: <b>website laten testen</b><i aria-hidden="true">→</i></a>
 </div></section>
@@ -235,9 +235,9 @@ const AANVRAAG_EMAIL = 'info@websitekeuring.vlaanderen';
 // Deze sleutel mag publiek staan: hij laat alleen toe om mail naar dat adres te sturen.
 const WEB3FORMS_KEY = 'e1f7f847-6773-49dd-8293-49c9be5fa90d';
 
-const cats=[['Klantervaring',65],['Werking',20],['Veiligheid',81],['Snelheid',85],['Vindbaarheid',100]];
+const cats=[['Klantervaring',65],['Werking',20],['Veiligheid',81],['Privacy',85],['Snelheid',85],['Vindbaarheid',100]];
 document.getElementById('cats').innerHTML=cats.map(([n,v])=>`<div class="cat"><span>${n}</span><div class="bar"><i class="${v<70?'low':''}" style="width:${v}%"></i></div><span>${v}</span></div>`).join('');
-const checks=[['Klantervaring','Werken knoppen, links en afbeeldingen zoals een bezoeker verwacht?'],['Werking','Openen de belangrijkste pagina’s, formulieren en knoppen zonder fouten?'],['Veiligheid','Zijn de zichtbare beveiligingsinstellingen en het certificaat in orde?'],['Snelheid','Laden de pagina’s snel genoeg, ook op een gsm?'],['Vindbaarheid','Kunnen zoekmachines uw pagina’s goed lezen en tonen?']];
+const checks=[['Klantervaring','Werken knoppen, links en afbeeldingen zoals een bezoeker verwacht?'],['Werking','Openen de belangrijkste pagina’s, formulieren en knoppen zonder fouten?'],['Veiligheid','Zijn de zichtbare beveiligingsinstellingen en het certificaat in orde?'],['Privacy','Vraagt de site toestemming voor cookies, en staan privacyverklaring en ondernemingsnummer erop?'],['Snelheid','Laden de pagina’s snel genoeg, ook op een gsm?'],['Vindbaarheid','Kunnen zoekmachines uw pagina’s goed lezen en tonen?']];
 document.getElementById('checks').innerHTML=checks.map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join('');
 
 const f=document.getElementById('f'),m=document.getElementById('m');
