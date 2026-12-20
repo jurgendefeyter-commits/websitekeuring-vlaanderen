@@ -22,9 +22,9 @@ function hoofddomein(host) {
 // Kenmerken. Sterk = één volstaat. Zwak = er zijn er minstens twee verschillende nodig.
 // "seks" of "sex" alleen telt bewust niet: een huisarts of vroedvrouw kan daar gewoon over schrijven.
 const SOORTEN = [
-  { soort: 'volwassenen', naam: 'een pornosite of erotische site',
-    sterk: [/\bporn\w*/i, /\bporno\w*/i, /\bhentai\b/i, /\bsex ?cams?\b/i, /\blive ?sex\b/i, /\bcam ?girls?\b/i, /\badult content\b/i, /\bxxx\b/i, /\bnsfw\b/i],
-    zwak: [/\bescorts?\b/i, /\bmilfs?\b/i, /\bnudes?\b/i, /\bnaakt\w*/i, /\berot(ic|iek|ische|ique)\b/i, /\bonlyfans\b/i, /\badult dating\b/i, /\bsexy\b/i, /\bhorny\b/i, /\b18\+/] },
+  { soort: 'volwassenen', naam: 'een site voor volwassenen (porno of erotiek)',
+    sterk: [/\bporn\w*/i, /\bporno\w*/i, /\bhentai\b/i, /\bsex ?cams?\b/i, /\blive ?sex\b/i, /\bcam ?girls?\b/i, /\badult content\b/i, /\bage[- ]restricted content\b/i, /\b18\+ ?(verified )?access\b/i, /\bxxx\b/i, /\bnsfw\b/i],
+    zwak: [/\bescorts?\b/i, /\bmilfs?\b/i, /\bnudes?\b/i, /\bnaakt\w*/i, /\berot(ic|iek|ische|ique)\b/i, /\bonlyfans\b/i, /\badult dating\b/i, /\bsexy\b/i, /\bhorny\b/i, /\b18\+/, /\bexclusive content\b/i, /\btap to enter\b/i, /\bmust be 18\b/i] },
   { soort: 'gokken', naam: 'een gok- of casinosite',
     sterk: [/\bslot ?gacor\b/i, /\btogel\b/i, /\bjudi ?(online|bola|slot)\b/i, /\bonline casino\w*/i, /\bcasino online\b/i, /\bsportsbook\b/i, /\bfree spins\b/i],
     zwak: [/\bcasino\w*/i, /\bslots?\b/i, /\bpoker\b/i, /\bjackpot\b/i, /\broulette\b/i, /\bgokken\b/i, /\bbetting\b/i, /\bmaxwin\b/i] },
@@ -82,33 +82,48 @@ function kiesDoelen(linkRefs, siteHost, max = 30) {
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-// Opent elke gekozen link in een aparte, lege browsercontext. browser: een Playwright-browser.
+// Opent één adres in een lege browsercontext en beoordeelt wat een bezoeker te zien krijgt.
+async function bezoek(browser, doel, referer, opts = {}) {
+  const ctx = await browser.newContext({ userAgent: BROWSER_UA, ignoreHTTPSErrors: true, acceptDownloads: false, locale: 'nl-BE', ...(opts.proxy ? { proxy: { server: opts.proxy } } : {}) });
+  const page = await ctx.newPage();
+  await page.route('**/*', (r) => (['image', 'media', 'font'].includes(r.request().resourceType()) ? r.abort() : r.continue()));
+  let res;
+  try {
+    const r = await page.goto(doel, { waitUntil: 'domcontentloaded', timeout: 20000, referer });
+    await page.waitForTimeout(2500); // omleidingen via een script afwachten
+    await page.waitForLoadState('domcontentloaded').catch(() => {});
+    // Een foutpagina van de browser zelf (bv. een omleiding naar een onbereikbaar adres) is geen andere website.
+    if (page.url().startsWith('chrome-error:')) throw new Error(`niet bereikbaar na omleiding${r ? ` (eerst HTTP ${r.status()})` : ''}`);
+    const info = await page.evaluate(() => {
+      const m = (sel) => [...document.querySelectorAll(sel)].map((x) => x.getAttribute('content') || '').join(' ');
+      return { titel: document.title || '', meta: [m('meta[name=description]'), m('meta[name=keywords]'), m('meta[name=rating]'), m('meta[property="og:title"]'), m('meta[name="RATING"]')].join(' '),
+        tekst: (document.body?.innerText || '').slice(0, 6000) };
+    }).catch(() => ({ titel: '', meta: '', tekst: '' }));
+    const b = beoordeel({ doel, eindUrl: page.url(), status: r ? r.status() : 200, ...info });
+    res = { status: r ? r.status() : null, eindUrl: page.url(), ...b };
+    if (b.oordeel === 'geparkeerd' || b.oordeel === 'ander-domein') res.titel = info.titel.slice(0, 80); // nooit bij ongepast
+  } catch (e) {
+    res = { oordeel: 'onbereikbaar', fout: e.message.split('\n')[0], kenmerken: [] };
+  }
+  await ctx.close();
+  return res;
+}
+
+// Opent elke gekozen link. browser: een Playwright-browser.
 async function controleer(browser, linkRefs, siteHost, opts = {}) {
   const { doelen, overgeslagen } = kiesDoelen(linkRefs, siteHost, opts.max ?? 30);
   const uit = [];
   for (const d of doelen) {
-    const ctx = await browser.newContext({ userAgent: BROWSER_UA, ignoreHTTPSErrors: true, acceptDownloads: false, locale: 'nl-BE' });
-    const page = await ctx.newPage();
-    await page.route('**/*', (r) => (['image', 'media', 'font'].includes(r.request().resourceType()) ? r.abort() : r.continue()));
-    let res = { doel: d.doel, refs: d.refs, andere: d.andere };
-    try {
-      const r = await page.goto(d.doel, { waitUntil: 'domcontentloaded', timeout: 20000, referer: d.refs[0]?.from });
-      await page.waitForTimeout(2500); // omleidingen via een script afwachten
-      await page.waitForLoadState('domcontentloaded').catch(() => {});
-      const info = await page.evaluate(() => {
-        const m = (sel) => [...document.querySelectorAll(sel)].map((x) => x.getAttribute('content') || '').join(' ');
-        return { titel: document.title || '', meta: [m('meta[name=description]'), m('meta[name=keywords]'), m('meta[name=rating]'), m('meta[property="og:title"]'), m('meta[name="RATING"]')].join(' '),
-          tekst: (document.body?.innerText || '').slice(0, 6000) };
-      }).catch(() => ({ titel: '', meta: '', tekst: '' }));
-      const b = beoordeel({ doel: d.doel, eindUrl: page.url(), status: r ? r.status() : 200, ...info });
-      res = { ...res, status: r ? r.status() : null, eindUrl: page.url(), ...b };
-      if (b.oordeel === 'geparkeerd' || b.oordeel === 'ander-domein') res.titel = info.titel.slice(0, 80); // nooit bij ongepast
-    } catch (e) {
-      res = { ...res, oordeel: 'onbereikbaar', fout: e.message.split('\n')[0], kenmerken: [] };
+    let res = await bezoek(browser, d.doel, d.refs[0]?.from, opts);
+    // Een http-link die niet antwoordt (of 405 geeft, bv. via een proxy): dezelfde site via https proberen.
+    if (res.oordeel === 'onbereikbaar' && (!res.status || res.status === 405) && d.doel.startsWith('http:')) {
+      const https = 'https:' + d.doel.slice(5);
+      const r2 = await bezoek(browser, https, d.refs[0]?.from, opts);
+      if (r2.oordeel !== 'onbereikbaar' || r2.status) res = { ...r2, viaHttps: true };
     }
+    res = { doel: d.doel, refs: d.refs, andere: d.andere, ...res };
     uit.push(res);
     if (opts.onLink) opts.onLink(res);
-    await ctx.close();
   }
   return { links: uit, overgeslagen };
 }

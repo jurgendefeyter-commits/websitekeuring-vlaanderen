@@ -213,7 +213,7 @@ async function scan(startUrl, opts = {}) {
   let extern = { links: [], overgeslagen: 0 };
   if (opts.externeLinks !== false) {
     if (opts.onFase) opts.onFase('Links naar andere websites nakijken');
-    extern = await externeLinks.controleer(browser, linkRefs, start.hostname, { max: opts.maxExterneLinks ?? 30, onLink: opts.onExterneLink }).catch((e) => ({ links: [], overgeslagen: 0, fout: e.message }));
+    extern = await externeLinks.controleer(browser, linkRefs, start.hostname, { max: opts.maxExterneLinks ?? 30, onLink: opts.onExterneLink, proxy: process.env.HTTPS_PROXY || process.env.https_proxy }).catch((e) => ({ links: [], overgeslagen: 0, fout: e.message }));
   }
   await browser.close();
 

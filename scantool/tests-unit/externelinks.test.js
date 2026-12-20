@@ -14,6 +14,15 @@ test('overgenomen domein met porno wordt herkend', () => {
   assert.strictEqual(r.oordeel, 'ongepast'); assert.strictEqual(r.soort, 'volwassenen');
 });
 
+test('drvaneynde.be (20 Dec): leeftijdspoort van een overgenomen domein', () => {
+  const r = b({ titel: '18+ Access', tekst: '18+ VERIFIED ACCESS\nExclusive Content Access\nTap below to continue.\nCONTINUE\nTAP TO ENTER\nAGE-RESTRICTED CONTENT\nLoading' });
+  assert.strictEqual(r.oordeel, 'ongepast'); assert.strictEqual(r.soort, 'volwassenen');
+});
+
+test('wijnhandel met leeftijdsvraag is geen pornosite', () => {
+  assert.strictEqual(b({ titel: 'Wijnhandel De Kelder', tekst: 'Alcohol verkopen we alleen aan 18+. Bent u 18 jaar of ouder? Ja / Nee' }).oordeel, 'ok');
+});
+
 test('RTA-label alleen volstaat', () => {
   assert.strictEqual(b({ meta: 'RTA-5042-1996-1400-1577-RTA' }).oordeel, 'ongepast');
 });
