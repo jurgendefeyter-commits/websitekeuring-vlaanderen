@@ -31,7 +31,7 @@ const routes = {
   '/': () => page('Welkom bij de testvereniging', `${FIXED ? '' : '<!-- wachtwoord: test1234 -->'}<p>Wij spelen muziek.</p>
     <img src="/img/logo.png" alt="logo"> ${FIXED ? '' : '<img src="/img/groepsfoto.jpg" alt="groepsfoto">'}
     <p><a href="/agenda">Bekijk de agenda</a></p>${homeExtra}`),
-  '/over-ons': () => page('Over ons', `<p>Opgericht in 1900.</p><p><a href="/bestuur">Ons bestuur</a></p>
+  '/over-ons': () => page('Over ons', `<p>Opgericht in 1900.</p><p>Onze partners: ${FIXED ? `<a href="http://partner.localhost:${PORT}/">Partnerclub</a>` : `<a href="http://partner-overgenomen.localhost:${PORT}/">Partnerclub</a> en <a href="http://partner-tekoop.localhost:${PORT}/">Sponsor</a>`}</p><p><a href="/bestuur">Ons bestuur</a></p>
     ${FIXED ? '' : '<p><a href="/oude-pagina">Geschiedenis</a></p>'}`),
   '/privacy': () => FIXED ? page('Privacyverklaring', '<p>Wij gebruiken Google Analytics, alleen na uw toestemming. Gegevens uit het contactformulier bewaren we één jaar.</p>') : null,
   '/voorwaarden': () => FIXED && TYPE === 'webshop' ? page('Verkoopvoorwaarden', '<p>Levering en afhaling, betaling, klachten.</p>') : null,
@@ -90,6 +90,11 @@ http.createServer((req, res) => {
     if (FIXED) Object.assign(h, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN' });
     Object.assign(h, extra); res.writeHead(code, h); res.end(body);
   };
+  // Partnersites voor de controle van externe links (*.localhost wijst in de browser naar deze pc).
+  const host = String(req.headers.host || '').split(':')[0];
+  if (host === 'partner.localhost') return send(200, '<!doctype html><title>Partnerclub</title><h1>Partnerclub</h1><p>Welkom bij onze partner.</p>');
+  if (host === 'partner-tekoop.localhost') return send(200, '<!doctype html><title>partner-tekoop.localhost</title><h1>This domain is for sale</h1><p>Make an offer for this domain.</p>');
+  if (host === 'partner-overgenomen.localhost') return send(200, '<!doctype html><title>Free porn videos</title><meta name="rating" content="RTA-5042-1996-1400-1577-RTA"><h1>Testpagina: overgenomen domein</h1>');
   if (u.pathname === '/robots.txt') return send(200, 'User-agent: *\nDisallow: /beheer\n', 'text/plain');
   if (u.pathname === '/sitemap.xml') return send(200, `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     ${['/', '/over-ons', '/agenda', '/contact'].map(p => `<url><loc>http://localhost:${PORT}${p}</loc></url>`).join('')}</urlset>`, 'application/xml');

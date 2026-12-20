@@ -2,6 +2,7 @@
 // zodat een herkeuring kan tonen wat hersteld, open of nieuw is.
 const path = require('path');
 const wettelijk = require('./wettelijk');
+const { hoofddomein } = require('./externelinks');
 
 const IMPACT = {
   menu: 'Niet alle menu-items werken foutloos. Bezoekers die via het menu navigeren, lopen tegen een fout aan.',
@@ -114,6 +115,30 @@ function buildFindings(scan, cases, tests, runDir) {
       klant: `Bezoekers die op "${l.refs[0].text || rel(l.target, o)}" klikken, komen op een foutpagina.`, pagina: rel(l.refs[0].from, o),
       webbouwer: `Doel ${rel(l.target, o)} geeft HTTP ${l.status || l.error}. Gelinkt vanaf: ${from}` });
   }
+
+  // Links naar andere websites die niet (meer) naar de bedoelde site leiden: overgenomen domein, te koop, andere site.
+  const ext = scan.externeLinks || { links: [] };
+  for (const l of ext.links || []) {
+    const dom = hoofddomein(new URL(l.doel).hostname);
+    const waar = l.refs.map((r) => `${rel(r.from, o)}${r.text ? ` ("${r.text}")` : ''}`).join(', ');
+    const pagina = rel(l.refs[0]?.from || o, o); const tekst = l.refs[0]?.text || dom;
+    const eind = l.eindUrl ? new URL(l.eindUrl).hostname : '';
+    if (l.oordeel === 'ongepast') add({ key: `extern|ongepast|${dom}`, prioriteit: 'hoog', dringend: true, categorie: 'Externe link', pagina,
+      titel: `Link naar ${dom} leidt naar ${l.naam}`,
+      klant: `De link "${tekst}" leidt niet meer naar de bedoelde website, maar naar ${l.naam}. Waarschijnlijk heeft iemand anders de domeinnaam opgekocht. Bezoekers die erop klikken, zien dat onder uw naam.`,
+      webbouwer: `Link ${l.doel} komt uit op ${eind}${l.status ? ` (HTTP ${l.status})` : ''}. Kenmerken: ${l.kenmerken.join(', ')}. Gelinkt vanaf: ${waar}. Link onmiddellijk verwijderen; de eigenaar van de gelinkte site vragen naar het juiste adres.` });
+    else if (l.oordeel === 'geparkeerd') add({ key: `extern|geparkeerd|${dom}`, prioriteit: 'middel', categorie: 'Externe link', pagina,
+      klant: `De link "${tekst}" leidt naar een domeinnaam die te koop staat of geparkeerd is. De bedoelde website bestaat daar niet meer, en wie de naam koopt, kan er om het even wat op zetten.`,
+      webbouwer: `Link ${l.doel} komt uit op ${eind}. Kenmerken: ${l.kenmerken.join(', ')}. Gelinkt vanaf: ${waar}.` });
+    else if (l.oordeel === 'ander-domein') add({ key: `extern|ander-domein|${dom}`, prioriteit: 'te beoordelen', zekerheid: 'aanwijzing', categorie: 'Externe link', pagina,
+      klant: `De link "${tekst}" stuurt door naar een andere website (${eind}) dan vermeld. Dat kan normaal zijn (bv. na een naamswijziging), maar kijk na of het nog de bedoelde site is.`,
+      webbouwer: `Link ${l.doel} komt uit op ${l.eindUrl}${l.titel ? ` (titel "${l.titel}")` : ''}. Gelinkt vanaf: ${waar}.` });
+    else if (l.oordeel === 'onbereikbaar' && l.status >= 400 && ![401, 403, 429, 999].includes(l.status) && !scan.linkChecks.some((c) => c.target === l.doel))
+      add({ key: `link|${dom}`, prioriteit: 'laag', categorie: 'Externe link', pagina,
+        klant: `Bezoekers die op "${tekst}" klikken, komen op een foutpagina.`, webbouwer: `Doel ${l.doel} geeft HTTP ${l.status}. Gelinkt vanaf: ${waar}` });
+    else if (l.oordeel === 'onbereikbaar' && !l.status) unchecked.add(`${new URL(l.doel).hostname} (link naar andere website, niet bereikbaar vanaf de meetlocatie)`);
+  }
+  if (ext.overgeslagen) unchecked.add(`${ext.overgeslagen} andere externe domeinen: niet nagekeken (hoogstens 30 per keuring)`);
 
   const home = scan.pages[0];
   if (home && home.status < 400) {

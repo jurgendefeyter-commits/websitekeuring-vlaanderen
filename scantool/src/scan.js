@@ -5,6 +5,7 @@ const tls = require('tls');
 const apiLog = require('./api');
 const { herkenDiensten } = require('./sitetype');
 const wettelijk = require('./wettelijk');
+const externeLinks = require('./externelinks');
 
 const UA = 'Websitekeuring-demo/0.1 (+toestemming eigenaar)';
 // Webshop-veiligheid: links die iets in een mandje leggen, afrekenen, inloggen of uitloggen worden niet gevolgd.
@@ -208,6 +209,12 @@ async function scan(startUrl, opts = {}) {
   }
   // Cookies die de site zette zonder dat er op een banner geklikt werd: alleen naam en domein, nooit de waarde.
   const cookies = (await context.cookies().catch(() => [])).map((c) => ({ name: c.name, domain: c.domain, sessie: c.expires === -1 }));
+  // Links naar andere websites: komt de bezoeker nog op de bedoelde site (geen overgenomen domein, geen pornosite)?
+  let extern = { links: [], overgeslagen: 0 };
+  if (opts.externeLinks !== false) {
+    if (opts.onFase) opts.onFase('Links naar andere websites nakijken');
+    extern = await externeLinks.controleer(browser, linkRefs, start.hostname, { max: opts.maxExterneLinks ?? 30, onLink: opts.onExterneLink }).catch((e) => ({ links: [], overgeslagen: 0, fout: e.message }));
+  }
   await browser.close();
 
   // Links controleren die niet als pagina zijn bezocht (bestanden, externe links, pagina's boven de limiet).
@@ -249,7 +256,7 @@ async function scan(startUrl, opts = {}) {
   await api.dispose();
 
   const result = { startUrl, origin, scannedAt: new Date().toISOString(), maxPages, robotsDisallow: disallow,
-    sitemapCount: sitemap.length, sitemaps: sitemapReport, steekproef: Object.fromEntries(skippedBySection), sectionCap, platform: pages[0]?.platform || null, taskPages: [...taskPages], pages, linkChecks, nietGecontroleerdeLinks, cert, httpsRedirect, truncated: queue.length > 0, queued: queue.length, cookies };
+    sitemapCount: sitemap.length, sitemaps: sitemapReport, steekproef: Object.fromEntries(skippedBySection), sectionCap, platform: pages[0]?.platform || null, taskPages: [...taskPages], pages, linkChecks, nietGecontroleerdeLinks, externeLinks: extern, cert, httpsRedirect, truncated: queue.length > 0, queued: queue.length, cookies };
   result.wettelijk = wettelijk.analyseer(result);
   return result;
 }
