@@ -6,11 +6,13 @@
     "start": "node src/menu.js",
     "menu": "node src/menu.js",
     "keuring": "node src/keuring.js",
+    "portaal": "node src/keuring.js --portaal",
     "testsite": "node testsite/server.js",
     "testsite:hersteld": "node testsite/server.js --hersteld",
     "testsite:webshop": "node testsite/server.js --type webshop",
     "testsite:offerte": "node testsite/server.js --type offerte",
     "testsite:reservatie": "node testsite/server.js --type reservatie",
+    "testsite:portaal": "node testsite/portaal.js",
     "lekken-bijwerken": "node src/lekken.js",
     "zelftest": "node --test \"tests-unit/*.test.js\""
   },

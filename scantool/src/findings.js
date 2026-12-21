@@ -177,8 +177,8 @@ function buildFindings(scan, cases, tests, runDir) {
   }
   for (const t of tests.filter((t) => t.status !== 'passed' && t.status !== 'skipped')) {
     const c = cases.find((c) => c.id === t.id) || {};
-    add({ key: `test|${c.sleutel || `${c.type}|${rel(c.pagina, o)}`}`, prioriteit: c.prioriteit === 'hoog' ? 'hoog' : 'middel', categorie: 'Klantproces',
-      klant: (c.type === 'klantreis' ? IMPACT_REIS[c.reis] : IMPACT[c.type]) || `Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
+    add({ key: `test|${c.sleutel || `${c.type}|${rel(c.pagina, o)}`}`, prioriteit: c.prioriteit === 'hoog' ? 'hoog' : c.type === 'portaal' ? c.prioriteit : 'middel', categorie: 'Klantproces',
+      klant: c.impact || (c.type === 'klantreis' ? IMPACT_REIS[c.reis] : IMPACT[c.type]) || `Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
       screenshot: t.screenshot ? path.relative(runDir, t.screenshot) : null });
   }
   // Privacy en wettelijke vermeldingen (cookietoestemming, privacyverklaring, ondernemingsnummer, webshopregels, toegankelijkheid).

@@ -2,7 +2,7 @@
 
 Deze map bevat de keuringstool (Node.js en Playwright). Ze doorloopt een website, herkent het soort site (webshop, booking website, quote request website of company website), stelt testcases en klantreizen voor die jij goedkeurt, voert ze uit en maakt een technisch rapport en een samenvatting van één pagina voor de zaakvoerder, als HTML en PDF.
 
-De tool heeft twee versies. Je kiest bij het opstarten:
+De tool heeft twee versies voor websites, en een portalkeuring voor webapps achter een login (zie stap 4b). Je kiest bij het opstarten:
 
 | | Veilige versie (standaard) | Uitgebreide versie |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ De tool heeft twee versies. Je kiest bij het opstarten:
 
 Gebruik de veilige versie zolang je geen beroepsaansprakelijkheidsverzekering hebt, of als de eigenaar alleen mondeling toestemming gaf. De uitgebreide versie alleen met schriftelijke toestemming. Wat de veilige versie niet controleert, staat in het rapport onder "Niet gecontroleerd".
 
-In beide versies logt de tool nergens in. Klantreizen stoppen altijd vlak vóór de laatste klik: de tool bestelt, betaalt, reserveert of verstuurt nooit iets. Een webshop-klantreis legt hoogstens één product in een winkelmandje; dat is geen bestelling.
+In beide versies logt de tool nergens in; bij een portalkeuring meld jij je zelf aan. Klantreizen stoppen altijd vlak vóór de laatste klik: de tool bestelt, betaalt, reserveert of verstuurt nooit iets. Een webshop-klantreis legt hoogstens één product in een winkelmandje; dat is geen bestelling.
 
 Keur alleen sites waarvoor de eigenaar toestemming gaf.
 
@@ -97,6 +97,7 @@ Eerst kies je de versie:
 Kies de versie:
   1  Veilige versie (aanbevolen zonder beroepsverzekering)
   2  Uitgebreide versie
+  3  Portalkeuring (webapp achter een login)
 Keuze [1]:
 ```
 
@@ -222,6 +223,22 @@ Toont de terminal `!! DEZELFDE DAG MELDEN`, dan is er iets ernstigs gevonden (bi
 **Veilig na uitgebreid:** doe je een herkeuring met de veilige versie na een uitgebreide keuring, dan tellen meldingen die alleen de uitgebreide versie kan vinden (bv. een leesbaar /.env) niet als "hersteld". Het rapport zegt hoeveel er niet opnieuw gecontroleerd zijn. De samenvatting toont dan geen scoreverschil, omdat de twee versies niet hetzelfde meten. Gebruik voor een herkeuring dus best dezelfde versie als voor de keuring.
 
 **Herkeuring:** kies in het menu "Herkeuring", of voer dezelfde opdracht later opnieuw uit voor hetzelfde domein. De tool vergelijkt dan automatisch met de vorige keuring in `runs/` en toont wat hersteld, open of nieuw is. Verwijder of verplaats de map `runs/<domein>` dus niet tussen keuring en herkeuring.
+
+## 4b. Portalkeuring: een webapp achter een login
+
+Kies bij het opstarten **3**, of typ `npm run portaal -- https://dev.voorbeeld.be/app/map`. Keur alleen een portal waarvoor de eigenaar schriftelijk toestemming gaf, liefst op een testomgeving.
+
+1. Er opent een browservenster. Meld je daar zelf aan, ook met een code als dat nodig is. De tool leest of bewaart je wachtwoord niet, en de sessie verdwijnt als het venster sluit.
+2. Zie je het eerste scherm? Druk dan in de terminal op Enter.
+3. De tool toont de schermen die ze in het menu vond. Mist er een, open het in het venster en typ `+`. Typ nummers om schermen weg te laten. Enter start.
+4. De tool opent elk scherm, noteert fouten, mislukte gegevensverzoeken en laadtijd, en doet de gewone securitycontroles. Ze kijkt ook of de schermen zonder aanmelding dicht zijn. Klik intussen niet in het venster.
+5. Rapport en samenvatting staan in `runs/<adres>_portaal/`.
+
+Na het aanmelden blokkeert de tool opslaan, wijzigen, verwijderen en afmelden. Alleen herkenbare leesverzoeken (zoeken, sessie verlengen) mogen nog. Berichten over een live verbinding (WebSocket) kan ze niet blokkeren: klik daarom tijdens de keuring zelf niets aan dat iets verstuurt, zoals een noodmelding.
+
+Namen, e-mailadressen, nummers en waarden komen niet in het rapport of de bestanden, en er worden geen schermafbeeldingen gemaakt. Lees het rapport toch na voor je het doorstuurt: menunamen en foutmeldingen komen uit de portal zelf.
+
+Staat er "Tegengehouden verzoeken" in de terminal, dan wou een scherm iets versturen. Scriptfouten op dat scherm tellen niet mee. Uitproberen kan met menu **6**, testsite **5**.
 
 ## 5. Uitproberen met de testsite
 

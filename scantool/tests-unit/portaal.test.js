@@ -1,0 +1,62 @@
+// Zelftest van de portalkeuring: alleen lezen, niets persoonlijks bewaren, en een volledige run op de testportal.
+const test = require('node:test'); const assert = require('node:assert');
+const fs = require('fs'); const path = require('path'); const { spawn } = require('child_process');
+const { magVerzoekPortaal, magMenuKlik } = require('../src/veiligheid');
+const { schoonAdres, schoon, runPortaal } = require('../src/portaal');
+const A = 'https://dev.voorbeeld.be';
+const mag = (method, p, postData) => magVerzoekPortaal({ method, url: A + p, postData }).ok;
+
+test('lezen mag, wijzigen niet', () => {
+  for (const p of ['/api/users', '/app/alarms']) assert.ok(mag('GET', p));
+  for (const p of ['/api/users/search', '/auth/token', '/ws/1/abc/xhr_send']) assert.ok(mag('POST', p), p);
+  for (const p of ['/api/users', '/api/emergency', '/api/emergency/list', '/api/users/create', '/api/apikeys/token', '/password/refresh']) assert.ok(!mag('POST', p), p);
+  for (const m of ['PUT', 'PATCH', 'DELETE']) assert.ok(!mag(m, '/api/users/search'));
+  assert.ok(!mag('GET', '/auth/logout'));
+});
+test('GraphQL: vraag mag, wijziging niet', () => {
+  assert.ok(mag('POST', '/graphql', '{"query":"query { users { id } }"}'));
+  assert.ok(!mag('POST', '/graphql', '{"query":"mutation { wis }"}')); assert.ok(!mag('POST', '/graphql', '{"id":"abc"}')); assert.ok(!mag('POST', '/graphql', 'x'));
+});
+test('menu-items die iets kunnen starten, worden niet aangeklikt', () => {
+  for (const t of ['Log out', 'Emergency Notifications', 'Nieuwe gebruiker', 'Active audio streams', 'Delete']) assert.ok(!magMenuKlik(t), t);
+  for (const t of ['Map', 'Alarms', 'Users', 'Areas of Interest', 'Tracking Configuration', 'Buildings']) assert.ok(magMenuKlik(t), t);
+});
+test('adressen en teksten zonder persoonsgegevens', () => {
+  assert.strictEqual(schoonAdres(`${A}/api/v2/users/jan.peeters/12?token=geheim&q=jan`, A), '/api/v2/users/:id/:id?token=&q=');
+  assert.strictEqual(schoonAdres('https://api.voorbeeld.be/users/a@b.be', A), 'api.voorbeeld.be/users/:id');
+  assert.ok(!/jan@|470|eyJ|geheim/.test(schoon('jan@x.be 0470 12 34 56 eyJabc.def.ghi https://x.be/?t=geheim')));
+});
+
+const run = async (extra, poort) => {
+  const srv = spawn(process.execPath, [path.join(__dirname, '../testsite/portaal.js'), ...extra], { env: { ...process.env, PORT: poort }, stdio: 'ignore' });
+  const url = `http://localhost:${poort}/app/map`;
+  try {
+    await new Promise((r) => setTimeout(r, 800));
+    const r = await runPortaal(url, { headless: true, interactief: false, vertraging: 0, aanmelden: async (p) => {
+      await p.fill('[name=g]', 'test'); await p.fill('[name=w]', 'test-portaal'); await p.click('form button'); await p.waitForSelector('nav'); } });
+    r.wijzigingen = await (await fetch(`http://localhost:${poort}/test/wijzigingen`)).json();
+    return r;
+  } finally { srv.kill(); if (!process.env.BEWAAR_RUNS) fs.rmSync(path.join(__dirname, `../runs/localhost_${poort}_portaal`), { recursive: true, force: true }); }
+};
+const inhoud = (r) => JSON.stringify([r.scan, r.findings, r.tests]);
+test('testportal met fouten: fouten gevonden, niets gewijzigd, geen namen bewaard', { timeout: 180000 }, async () => {
+  const r = await run([], 4391); const k = r.findings.map((f) => f.key);
+  assert.deepStrictEqual(r.wijzigingen, []);
+  assert.strictEqual(r.scan.pages.length, 5, 'ook het scherm achter een menuknop zonder link');
+  for (const x of ['portaal|api-server', 'sec|cookies', 'test|portaal|zonder-aanmelden', 'test|portaal|smal-scherm', 'portaal|namen', 'portaal|taal', 'script|/app/buildings']) assert.ok(k.includes(x), `${x} ontbreekt in ${k}`);
+  assert.ok(r.findings.find((f) => f.key.endsWith('zonder-aanmelden')).dringend);
+  assert.ok(!/peeters|Peeters|test-portaal/.test(inhoud(r)));
+});
+test('herstelde testportal: alle testcases slagen', { timeout: 180000 }, async () => {
+  const r = await run(['--hersteld'], 4392);
+  assert.deepStrictEqual(r.wijzigingen, []);
+  assert.deepStrictEqual(r.tests.map((t) => [t.status, ...t.errors, ...t.notes]), r.tests.map(() => ['passed']));
+  assert.ok(!r.findings.some((f) => /portaal/.test(f.key)), r.findings.map((f) => f.key).join());
+});
+test('portal die de sessie verliest bij herladen: toch alle schermen nagekeken', { timeout: 180000 }, async () => {
+  const r = await run(['--hersteld', '--geheugen'], 4393);
+  assert.deepStrictEqual(r.wijzigingen, []);
+  assert.strictEqual(r.scan.portaal.blijftAangemeld, false);
+  assert.ok(r.scan.pages.length === 5 && r.scan.pages.every((p) => !p.login && p.api.length), 'elk scherm toont gegevens');
+  assert.deepStrictEqual(r.findings.map((f) => f.key), ['test|portaal|aangemeld-blijven']);
+});

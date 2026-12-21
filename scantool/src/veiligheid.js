@@ -53,4 +53,24 @@ function magKlikken(tekst, { mandje = false } = {}) {
   return !VERBODEN_KNOP.test(t);
 }
 
-module.exports = { magVerzoek, magKlikken, BETAALDIENST };
+// Portalkeuring (na aanmelding): alleen lezen. Een webapp leest soms ook met POST (zoeken, sessie verlengen, live verbinding
+// opzetten); alleen die herkenbare leesverzoeken mogen. PUT, PATCH en DELETE nooit, en afmelden ook niet.
+const PORTAAL_LEES = /\/(search|query|find|filter|list|count|token|refresh|refresh-?token|keep-?alive|heartbeat|ping|negotiate|xhr|xhr_streaming|xhr_send)\/?$/i;
+const PORTAAL_NOOIT = /(log-?out|sign-?out|log-?off|afmelden|uitloggen|password|wachtwoord|api-?keys?|emergenc|broadcast|notif|alert\/send|revoke|delete|remove|create)/i;
+function magVerzoekPortaal({ method, url, postData = '' }) {
+  let u; try { u = new URL(url); } catch { return { ok: false, reden: 'ongeldig adres' }; }
+  if (BETAALDIENST.test(u.hostname)) return { ok: false, reden: 'betaaldienst' };
+  const m = String(method || 'GET').toUpperCase();
+  if (['GET', 'HEAD', 'OPTIONS'].includes(m)) return /\/(log-?out|sign-?out|log-?off|afmelden|uitloggen)(\/|$)/i.test(u.pathname) ? { ok: false, reden: 'afmelden' } : { ok: true };
+  if (m !== 'POST') return { ok: false, reden: `${m} wijzigt gegevens` };
+  if (/\/graphql\/?$/i.test(u.pathname)) { // GraphQL: alleen vragen, geen wijzigingen of onbekende opgeslagen opdrachten
+    try { const l = [].concat(JSON.parse(postData)); return l.length && l.every((q) => typeof q.query === 'string' && !/\b(mutation|subscription)\b/i.test(q.query)) ? { ok: true } : { ok: false, reden: 'GraphQL-wijziging of onbekend' }; } catch { return { ok: false, reden: 'GraphQL onleesbaar' }; }
+  }
+  if (PORTAAL_LEES.test(u.pathname) && !PORTAAL_NOOIT.test(u.pathname)) return { ok: true };
+  return { ok: false, reden: 'POST kan iets wijzigen' };
+}
+// Menu-item dat de tool zelf mag openen: niets dat afmeldt, iets aanmaakt of wist, belt, meeluistert of een noodmelding opent.
+const PORTAAL_KLIK_NOOIT = /log.?out|sign.?out|log.?off|afmeld|uitlog|d[ée]connexion|abmelden|\bnew\b|nieuw|\badd\b|toevoeg|create|aanmaken|delete|verwijder|remove|wissen|\breset|import|export|download|\bsos\b|emergenc|noodmeld|broadcast|\bsend\b|verzend|verstuur|\bcall\b|bellen|listen|luister|audio|\bstart\b|\bstop\b|\bsave\b|opslaan|\bapply\b|enable|disable/i;
+const magMenuKlik = (t) => !PORTAAL_KLIK_NOOIT.test(String(t || ''));
+
+module.exports = { magVerzoek, magKlikken, magVerzoekPortaal, magMenuKlik, BETAALDIENST };
