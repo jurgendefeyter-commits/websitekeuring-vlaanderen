@@ -60,3 +60,9 @@ test('portal die de sessie verliest bij herladen: toch alle schermen nagekeken',
   assert.ok(r.scan.pages.length === 5 && r.scan.pages.every((p) => !p.login && p.api.length), 'elk scherm toont gegevens');
   assert.deepStrictEqual(r.findings.map((f) => f.key), ['test|portaal|aangemeld-blijven']);
 });
+test('ingeklapt menu met pictogrammen en trage schermen: alles gevonden, met de juiste naam', { timeout: 180000 }, async () => {
+  const r = await run(['--hersteld', '--ingeklapt'], 4394);
+  assert.deepStrictEqual(r.wijzigingen, []);
+  assert.deepStrictEqual(r.scan.pages.map((p) => [p.naam, new URL(p.url).pathname]), [['Startscherm', '/app/map'], ['Alarmen', '/app/alarms'], ['Gebruikers', '/app/users'], ['Gebieden', '/app/areas'], ['Gebouwen', '/app/buildings']]);
+  assert.deepStrictEqual(r.scan.portaal.zonder.map((z) => z.uitkomst), r.scan.portaal.zonder.map(() => 'dicht'), 'een vertaalbestand is geen gegevenslek');
+});

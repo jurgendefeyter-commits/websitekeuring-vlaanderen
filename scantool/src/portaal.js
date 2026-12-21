@@ -16,6 +16,10 @@ const V = require('./vraag');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hoofddomein = (h) => (/^(localhost|[\d.]+|\[.*\])$/.test(h) ? h : h.split('.').slice(-2).join('.'));
 const FOUTTEKST = /\b(404|page not found|pagina niet gevonden|something went wrong|er ging iets mis|an error occurred|internal server error|access denied|unauthori[sz]ed|forbidden|geen toegang)\b/i;
+// Geweigerd door de proxy of het netwerk van de keurder zelf: zegt niets over de portal.
+const EIGEN_NETWERK = /ERR_(TUNNEL_CONNECTION_FAILED|PROXY_\w+|BLOCKED_BY_ADMINISTRATOR)/;
+// Vertaal- en instelbestanden van de webapp zelf: openbaar, en vol woorden als "password" en "phone" die geen gegevens zijn.
+const VERTALING = /\/(assets|static|i18n|locales?|lang|languages|translations?)\/.*\.json$/i;
 const LOGIN_PAD = /(^|\/)(login|log-in|signin|sign-in|sso|authenticate|aanmelden|inloggen)(\/|$)/i;
 
 // Een nummer, code, naam met punt of e-mailadres in een adres wordt ":id"; van parameters blijft alleen de naam.
@@ -31,7 +35,7 @@ const schoon = (t) => String(t || '').replace(/([?&][\w.-]+=)[^&\s"')]+/g, '$1â€
   .replace(/eyJ[\w-]+\.[\w-]+(\.[\w-]*)?/g, '(token)').replace(/\+?\d[\d\s./-]{7,}\d/g, '(nummer)').replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/gi, '(id)').slice(0, 300);
 
 const nieuweRec = (url) => ({ url, status: 0, loadMs: 0, consoleErrors: [], pageErrors: [], failedResources: [], mixedContent: [], api: [], externeApi: [], derden: [], derdenFout: [],
-  apiFouten: [], geblokkeerd: [], images: [], forms: [], buttons: [], links: [], navLinks: [], ctas: [], iframes: [], kernwoorden: [], h1: [] });
+  apiFouten: [], geblokkeerd: [], eigenNetwerk: [], images: [], forms: [], buttons: [], links: [], navLinks: [], ctas: [], iframes: [], kernwoorden: [], h1: [] });
 
 async function opLogin(page) {
   if (LOGIN_PAD.test(new URL(page.url()).pathname)) return true;
@@ -39,12 +43,46 @@ async function opLogin(page) {
   return false;
 }
 
-// Menu-items: links in een menu of zijbalk, en menuknoppen zonder link (die alleen na controle van hun tekst aangeklikt worden).
-const MENU = ['nav', 'aside', '[role=navigation]', '[role=menubar]', '[class*="sidebar" i]', '[class*="sidenav" i]', '[class*="drawer" i]', '[class*="navigation" i]'];
-const KNOP = MENU.flatMap((m) => ['button', '[role=menuitem]', '[role=button]', 'mat-list-item', 'li[tabindex]', 'a:not([href])'].map((k) => `${m} ${k}`)).join(', ');
-const menuLinks = (page) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((a) => ({ href: a.href, tekst: (a.innerText || a.getAttribute('aria-label') || a.title || '').trim().replace(/\s+/g, ' ').slice(0, 60) })), MENU.map((m) => `${m} a[href]`).join(', '));
+// Naam van een knop of link zoals een schermlezer hem hoort. Een pictogramlettertype (Material Icons) zet zijn naam als gewone tekst
+// in de pagina ("warning"): dat is geen naam. Draait in de browser, daarom als tekst doorgegeven.
+const NAAM_JS = `window.__wkNaam = (e) => {
+  const k = e.cloneNode(true); k.querySelectorAll('mat-icon, [aria-hidden="true"], [class*="material-icons"], [class*="material-symbols"], style, script').forEach((x) => x.remove());
+  const bij = (e.getAttribute('aria-labelledby') || '').split(' ').map((i) => (i && document.getElementById(i)?.innerText) || '').join(' ');
+  return (e.getAttribute('aria-label') || bij.trim() || k.textContent.trim() || k.querySelector('img[alt]')?.alt || e.title || '').trim().replace(/\\s+/g, ' ').slice(0, 60);
+};`;
 
-async function zoekSchermen(page, startUrl, max) {
+// Een webapp bouwt zijn scherm pas op na het laden: wachten tot er tekst staat die niet meer verandert (hoogstens 12 seconden).
+async function wachtKlaar(page, max = 12000) {
+  const eind = Date.now() + max; let vorige = -1;
+  await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+  while (Date.now() < eind) {
+    const n = await page.evaluate(() => document.body?.innerText.trim().length || 0).catch(() => 0);
+    if (n > 20 && n === vorige) return;
+    vorige = n; await sleep(700);
+  }
+}
+
+// Menu-items: links in een menu of zijbalk, en menuknoppen zonder link (die alleen na controle van hun tekst aangeklikt worden).
+const MENU = ['nav', 'aside', '[role=navigation]', '[role=menubar]', '[class*="sidebar" i]', '[class*="sidenav" i]', '[class*="side-nav" i]', '[class*="drawer" i]', '[class*="navigation" i]'];
+const KNOP = MENU.flatMap((m) => ['button', '[role=menuitem]', '[role=button]', 'mat-list-item', 'li[tabindex]', 'a:not([href])'].map((k) => `${m} ${k}`)).join(', ');
+const menuLinks = (page) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((a) => ({ href: a.href, tekst: window.__wkNaam(a) })), MENU.map((m) => `${m} a[href]`).join(', '));
+
+// Een ingeklapt menu toont alleen pictogrammen. Zonder naam weet de tool niet wat een knop doet, dus klapt ze het menu eerst open.
+const UITKLAP = /^(menu|menu_open|keyboard_tab|keyboard_capslock|keyboard_double_arrow_right|chevron_right|double_arrow|last_page|first_page)$/;
+async function klapMenuOpen(page) {
+  const zonderNaam = () => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width && !window.__wkNaam(e)).length, KNOP).catch(() => 0);
+  const voor = await zonderNaam(); if (voor < 3) return;
+  const knoppen = page.locator(KNOP).filter({ visible: true });
+  for (let i = Math.min(await knoppen.count(), 80) - 1; i >= 0; i--) {
+    const el = knoppen.nth(i);
+    const uitklap = await el.evaluate((e, bron) => new RegExp(bron).test(e.textContent.trim()) && !e.closest('header, [role=toolbar], [class*="toolbar" i]'), UITKLAP.source).catch(() => false);
+    if (!uitklap) continue;
+    await el.click({ timeout: 3000 }).catch(() => {}); await sleep(1000);
+    if (await zonderNaam() < voor) return;
+  }
+}
+
+async function zoekSchermen(page, startUrl, max, nietGeopend = new Set()) {
   const origin = new URL(startUrl).origin; const gevonden = new Map();
   const plus = (href, tekst) => {
     let u; try { u = new URL(href, startUrl); } catch { return; }
@@ -54,21 +92,26 @@ async function zoekSchermen(page, startUrl, max) {
     gevonden.set(u.href, schoon(tekst));
   };
   plus(page.url(), 'Startscherm');
+  await klapMenuOpen(page);
   for (const l of await menuLinks(page)) plus(l.href, l.tekst);
   // Menuknoppen zonder link: aanklikken en kijken of er een ander scherm of een submenu opengaat.
   const start = page.url(); const gedaan = new Set();
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80; i++) {
     const el = page.locator(KNOP).filter({ visible: true }).nth(i);
     if (!(await el.count())) break;
-    const info = await el.evaluate((e) => ({ tekst: (e.innerText || e.getAttribute('aria-label') || e.title || '').trim().replace(/\s+/g, ' ').slice(0, 60),
+    const info = await el.evaluate((e) => ({ tekst: window.__wkNaam(e),
       balk: !!e.closest('header, [role=toolbar], [class*="toolbar" i], table, form'), link: !!e.closest('a[href]') || !!e.querySelector('a[href]') })).catch(() => null);
-    if (!info || !info.tekst || info.balk || info.link || gedaan.has(info.tekst) || !magMenuKlik(info.tekst)) continue;
+    if (!info || !info.tekst || info.balk || info.link || gedaan.has(info.tekst)) continue;
+    if (!magMenuKlik(info.tekst)) { nietGeopend.add(schoon(info.tekst)); continue; }
     gedaan.add(info.tekst);
     try { await el.click({ timeout: 3000 }); } catch { continue; }
-    await sleep(700);
+    // Een scherm dat voor het eerst opent, laadt soms eerst een stuk code. Te kort wachten geeft het de naam van de volgende knop.
+    await page.waitForURL((u) => u.href !== start, { timeout: 3000 }).catch(() => {}); await sleep(500);
     if (page.url() !== start) plus(page.url(), info.tekst);
     for (const l of await menuLinks(page).catch(() => [])) plus(l.href, l.tekst);
-    if (page.url() !== start) { await page.goBack({ timeout: 10000 }).catch(() => {}); await sleep(500); if (page.url() !== start) break; }
+    // Terug naar het begin. Elk item wordt op naam onthouden, dus het zoeken gaat ook door als dat niet lukt.
+    if (page.url() !== start) { await page.goBack({ timeout: 10000 }).catch(() => {}); await page.waitForURL(start, { timeout: 3000 }).catch(() => {}); await sleep(500); }
+    else await page.keyboard.press('Escape').catch(() => {});
   }
   return [...gevonden].map(([url, naam]) => ({ url, naam: naam || new URL(url).pathname }));
 }
@@ -84,6 +127,7 @@ async function portaalScan(url, o = {}) {
     const userAgent = `${ua.replace('HeadlessChrome', 'Chrome')} Websitekeuring-demo/0.1 (+toestemming eigenaar)`;
     // Zonder service workers: verzoeken daarvan zouden aan de bewaking ontsnappen.
     const ctx = await browser.newContext({ userAgent, viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+    await ctx.addInitScript(NAAM_JS);
     const page = await ctx.newPage();
     let bewaking = false; let rec = null; let lezen = []; const geblokkeerd = new Map();
     await ctx.route('**/*', (route) => {
@@ -96,7 +140,7 @@ async function portaalScan(url, o = {}) {
     });
     page.on('dialog', (d) => d.dismiss().catch(() => {})); // nooit een "bent u zeker?" bevestigen
     page.on('console', (m) => { if (rec && m.type() === 'error') rec.consoleErrors.push(schoon(m.text())); });
-    page.on('pageerror', (e) => rec?.pageErrors.push(schoon(e.message)));
+    page.on('pageerror', (e) => rec?.pageErrors.push(/^\W*\w{0,3}\W*$/.test(e.message) ? 'Niet opgevangen fout zonder leesbare tekst (zie de console op dit scherm)' : schoon(e.message)));
     page.on('request', (q) => {
       if (!rec) return;
       if (start.protocol === 'https:' && q.url().startsWith('http://')) rec.mixedContent.push(schoonAdres(q.url(), origin));
@@ -117,7 +161,9 @@ async function portaalScan(url, o = {}) {
         huidig.api.push({ ...s, adres: schoonAdres(r.url(), origin), pagina: huidig.url, gevoelig: [], links: [], velden: (s.velden || []).filter((v) => /^[A-Za-z_][A-Za-z_-]{0,40}$/.test(v)) });
       }).catch(() => {}));
     });
-    page.on('requestfailed', (q) => { const f = q.failure()?.errorText || ''; if (rec && !/ERR_ABORTED|BLOCKED_BY_CLIENT/.test(f)) rec.failedResources.push({ url: q.url().split('?')[0], status: 0, type: q.resourceType(), error: f }); });
+    page.on('requestfailed', (q) => { const f = q.failure()?.errorText || '';
+      if (rec && EIGEN_NETWERK.test(f)) { const h = new URL(q.url()).host; if (!rec.eigenNetwerk.includes(h)) rec.eigenNetwerk.push(h); return; }
+      if (rec && !/ERR_ABORTED|BLOCKED_BY_CLIENT/.test(f)) rec.failedResources.push({ url: q.url().split('?')[0], status: 0, type: q.resourceType(), error: f }); });
 
     // Aanmelden: de bewaking staat dan uit, want aanmelden verstuurt gegevens. De tool doet in die tijd niets.
     const aanmelden = async (tekst) => {
@@ -138,10 +184,11 @@ async function portaalScan(url, o = {}) {
     const eerste = await page.goto(url, { waitUntil: 'load', timeout: 45000 });
     if (!(await aanmelden('Aanmelden op de portal'))) return null;
     if (new URL(page.url()).origin !== origin) await page.goto(url, { waitUntil: 'load', timeout: 45000 });
-    await sleep(1500);
+    await wachtKlaar(page);
 
     console.log('   Schermen zoeken in het menu');
-    let schermen = await zoekSchermen(page, url, max);
+    const nietGeopend = new Set(); let schermen = await zoekSchermen(page, url, max, nietGeopend);
+    if (nietGeopend.size) console.log(`   Niet geopend uit voorzichtigheid: ${[...nietGeopend].join(', ')}`);
     if (o.interactief) {
       const toon = () => schermen.forEach((s, i) => console.log(`${String(i + 1).padStart(5)}  ${s.naam.padEnd(34)} ${schoonAdres(s.url, origin)}`));
       toon();
@@ -174,7 +221,7 @@ async function portaalScan(url, o = {}) {
       for (let poging = 0; poging < 2; poging++) {
         rec = nieuweRec(weergave); lezen = []; const t0 = Date.now();
         try { rec.status = await naar(s.url); rec.loadMs = Date.now() - t0; } catch (e) { rec.loadMs = Date.now() - t0; rec.error = schoon(e.message.split('\n')[0]); }
-        await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {}); await sleep(inApp ? 1500 : Math.min(Math.max(delay, 300), 1000)); // binnen de app is er geen laadmoment om op te wachten
+        await wachtKlaar(page); await sleep(inApp ? 1500 : Math.min(Math.max(delay, 300), 1000)); // binnen de app is er geen laadmoment om op te wachten
         if (!(await opLogin(page))) { if (blijftAangemeld === null && !inApp) blijftAangemeld = true; break; }
         rec.login = true;
         if (blijftAangemeld === null) { blijftAangemeld = false; inApp = true; }
@@ -187,7 +234,7 @@ async function portaalScan(url, o = {}) {
       if (!r.login && !r.error) {
         const info = await page.evaluate(() => {
           const zicht = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-          const naam = (e) => (e.innerText || e.getAttribute('aria-label') || e.title || e.querySelector('img[alt]')?.alt || e.querySelector('svg title')?.textContent || (e.getAttribute('aria-labelledby') || '').split(' ').map((i) => document.getElementById(i)?.innerText || '').join('')).trim();
+          const naam = (e) => window.__wkNaam(e);
           const veld = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea')].filter(zicht);
           return { titel: document.title, tekst: document.body.innerText.trim().slice(0, 3000), woorden: document.body.innerText.trim().split(/\s+/).filter(Boolean).length,
             beeld: !!document.querySelector('canvas, svg, video, iframe'), taal: document.documentElement.lang || '',
@@ -209,6 +256,7 @@ async function portaalScan(url, o = {}) {
       }
       await Promise.all(lezen); rec = null;
       r.naam = s.naam;
+      if (r.eigenNetwerk.length) { const vals = (t) => EIGEN_NETWERK.test(t) || r.eigenNetwerk.some((h) => t.includes(h)); r.consoleErrors = r.consoleErrors.filter((t) => !vals(t)); r.pageErrors = r.pageErrors.filter((t) => !vals(t)); }
       // Scherm waar de tool zelf een verzoek tegenhield: fouten kunnen daarvan komen en zijn dus geen bevinding.
       if (r.geblokkeerd.length) { r.foutenDoorBewaking = r.consoleErrors.length + r.pageErrors.length + (r.scherm ? 1 : 0); r.consoleErrors = []; r.pageErrors = []; if (r.scherm) { r.schermOnzeker = r.scherm; delete r.scherm; } }
       pages.push(r);
@@ -230,7 +278,7 @@ async function portaalScan(url, o = {}) {
     await anon.route('**/*', (route) => (magVerzoekPortaal({ method: route.request().method(), url: route.request().url(), postData: route.request().postData() || '' }).ok ? route.continue() : route.abort('blockedbyclient')));
     for (const s of schermen.slice(0, 5)) {
       const p = await anon.newPage(); let gegevens = 0;
-      const wacht = []; p.on('response', (r) => { if (['xhr', 'fetch'].includes(r.request().resourceType()) && eigen(r.url()) && r.ok() && /json/.test(r.headers()['content-type'] || '')) wacht.push(r.body().then((b) => { const a = apiLog.analyseJson(JSON.parse(b.toString('utf8')), origin); if (a.gevoelig.length) gegevens++; }).catch(() => {})); });
+      const wacht = []; p.on('response', (r) => { if (['xhr', 'fetch'].includes(r.request().resourceType()) && eigen(r.url()) && !VERTALING.test(new URL(r.url()).pathname) && r.ok() && /json/.test(r.headers()['content-type'] || '')) wacht.push(r.body().then((b) => { const a = apiLog.analyseJson(JSON.parse(b.toString('utf8')), origin); if (a.gevoelig.length) gegevens++; }).catch(() => {})); });
       try { const r = await p.goto(s.url, { waitUntil: 'load', timeout: 45000 }); await p.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {}); await sleep(500); await Promise.all(wacht);
         const dicht = [401, 403].includes(r?.status()) || new URL(p.url()).origin !== origin || await opLogin(p);
         zonder.push({ naam: s.naam, url: origin + schoonAdres(s.url, origin), uitkomst: gegevens ? 'gegevens' : dicht ? 'dicht' : 'onduidelijk' });
@@ -240,7 +288,7 @@ async function portaalScan(url, o = {}) {
     await anon.close();
     return { startUrl: url, origin, scannedAt: new Date().toISOString(), modus: 'portaal', maxPages: max, robotsDisallow: [], sitemapCount: 0, sitemaps: null, steekproef: {}, platform: null, taskPages: [], pages,
       linkChecks: [], externeLinks: { links: [] }, truncated: false, queued: 0, cookies, wettelijk: null,
-      portaal: { schermen: schermen.length, blijftAangemeld, smal, zonder, afgebroken, geblokkeerd: [...geblokkeerd].map(([k, n]) => `${k}${n > 1 ? ` (${n}x)` : ''}`) } };
+      portaal: { schermen: schermen.length, blijftAangemeld, smal, zonder, afgebroken, nietGeopend: [...nietGeopend], geblokkeerd: [...geblokkeerd].map(([k, n]) => `${k}${n > 1 ? ` (${n}x)` : ''}`) } };
   } finally { await browser.close(); }
 }
 
@@ -262,8 +310,8 @@ function portaalTests(scan) {
   add('zonder-aanmelden', 'hoog', 'Schermen zijn niet te openen zonder aanmelding', 'Zonder aanmelding is de portal afgeschermd', 'Een deel van de portal toont gegevens aan wie niet is aangemeld.',
     'Geopend in een los venster zonder sessie, via dezelfde adressen als in het menu.', { fout: open.map((x) => `${x.naam}: toont gegevens zonder aanmelding`),
       nota: vaag.length ? `Bij ${vaag.map((x) => x.naam).join(', ')} verscheen geen herkenbaar aanmeldscherm, maar ook geen persoonsgegevens. Kijk dit met de hand na.` : null }, p.zonder.map((x) => ({ title: x.naam, ok: x.uitkomst !== 'gegevens' })));
-  add('smal-scherm', 'laag', 'Portal past op een smal scherm (390 pixels breed)', 'De portal past op een smal scherm', 'Op een gsm of klein scherm valt een deel van de portal buiten beeld.',
-    'Gemeten op het laatst geopende scherm.', p.smal === null ? { nota: 'Niet gemeten.' } : p.smal > 10 ? { fout: [`De inhoud is ${p.smal} pixels breder dan het scherm.`] } : {});
+  add('smal-scherm', 'laag', 'Portal schuift niet zijwaarts op een smal scherm (390 pixels breed)', 'De portal schuift niet zijwaarts op een smal scherm', 'Op een gsm of klein scherm valt een deel van de portal buiten beeld.',
+    'Alleen de breedte gemeten, op het laatst geopende scherm. Of alles bruikbaar blijft, is met de hand te bekijken.', p.smal === null ? { nota: 'Niet gemeten.' } : p.smal > 10 ? { fout: [`De inhoud is ${p.smal} pixels breder dan het scherm.`] } : {});
   // De keuring gaat alleen over de portal zelf, met het ene account van de keurder: geen test met een telefoon of een tweede rol.
   for (const [titel, waarom] of [['Na afmelden is de portal niet meer te openen', 'De tool meldt zich niet af. Klik op afmelden en daarna op de knop Vorige van de browser.']])
     cases.push({ id: `TC${String(cases.length + 1).padStart(2, '0')}`, type: 'handmatig', sleutel: `hand|${titel}`, prioriteit: 'hoog', pagina: scan.pages[0].url, titel, waarom, automatiseerbaar: false, geautomatiseerd: false, data: {} });
@@ -323,6 +371,10 @@ async function runPortaal(url, o = {}) {
   const unchecked = [...basis.unchecked, 'alles wat iets wijzigt (aanmaken, opslaan, verwijderen, melding versturen): bewust niet uitgevoerd', 'live verbindingen (WebSocket): niet beoordeeld of gegevens op tijd binnenkomen', 'schermen achter een rij in een tabel (detail van een gebruiker, toestel of alarm), tenzij de keurder ze toevoegde'];
   if (scan.portaal.afgebroken) unchecked.push(`${scan.portaal.schermen - scan.pages.length} schermen: ${scan.portaal.afgebroken}`);
   for (const p of scan.pages.filter((x) => x.geblokkeerd.length)) unchecked.push(`${p.naam}: de tool hield ${[...new Set(p.geblokkeerd)].slice(0, 3).join(', ')} tegen${p.foutenDoorBewaking ? '; scriptfouten op dit scherm zijn daarom niet beoordeeld' : ''}`);
+
+  const net = [...new Set(scan.pages.flatMap((p) => p.eigenNetwerk))];
+  if (net.length) unchecked.push(`${net.join(', ')}: niet bereikbaar vanaf het netwerk van de keurder. Wat de portal daar ophaalt (bv. kaartbeelden), is niet beoordeeld`);
+  if (scan.portaal.nietGeopend.length) unchecked.push(`menu-items die de tool uit voorzichtigheid niet opende: ${scan.portaal.nietGeopend.join(', ')}`);
 
   const lees = (f) => { try { return JSON.parse(fs.readFileSync(path.join(hostDir, previous, f), 'utf8')); } catch { return null; } };
   const vorigeScan = previous && lees('scan.json');

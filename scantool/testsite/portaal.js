@@ -2,6 +2,7 @@
 // /test/wijzigingen telt elk verzoek dat iets wijzigt: na een portalkeuring moet dat 0 zijn.
 const http = require('http');
 const FIXED = process.argv.includes('--hersteld'); const GEHEUGEN = process.argv.includes('--geheugen'); // sessie alleen in het geheugen: weg na herladen
+const INGEKLAPT = process.argv.includes('--ingeklapt'); // menu met alleen pictogrammen en schermen die traag openen
 const PORT = Number(process.env.PORT || 4322);
 const TEST = { gebruiker: 'test', wachtwoord: 'test-portaal' };
 const wijzigingen = []; let sessies = new Set(); let n = 0;
@@ -25,13 +26,22 @@ async function toon() {
 function stuur(u) { return haal(u, { method: 'POST' }); }
 function login() { $('<h1>Aanmelden</h1><p>Testgegevens: ${TEST.gebruiker} / ${TEST.wachtwoord}</p><form><label>Gebruiker <input name="g"></label> <label>Wachtwoord <input type="password" name="w"></label> <button>Log in</button></form>');
   document.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); const r = await fetch('/api/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(f)) }); if (r.ok) { T = (await r.json()).sessie || ''; history.replaceState({}, '', '/app/map'); toon(); } }; }
-onpopstate = toon; toon();`;
+${INGEKLAPT ? `
+// Menu zoals in een Angular Material-app: pictogramtekst zonder naam, pas na openklappen met tekst, en een scherm dat pas na 1,2 seconde opengaat.
+let open = false; const gewoon = toon;
+toon = async () => { await gewoon(); const nav = document.querySelector('nav'); if (!nav) return;
+  const teken = () => { nav.innerHTML = Object.entries(S).map(([k, v]) => '<button data-k="' + k + '"><mat-icon aria-hidden="true">warning</mat-icon>' + (open ? v[0] : '') + '</button><br>').join('') + '<a id="klap"><mat-icon aria-hidden="true">keyboard_tab</mat-icon></a>';
+    nav.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => setTimeout(() => { history.pushState({}, '', b.dataset.k); toon(); }, 1200));
+    document.getElementById('klap').onclick = () => { open = !open; teken(); }; };
+  teken(); };` : ''}
+fetch('/assets/i18n/nl.json'); onpopstate = () => toon(); toon();`;
 http.createServer((req, res) => {
   const u = new URL(req.url, `http://localhost:${PORT}`); let body = ''; req.on('data', (d) => { body += d; });
   req.on('end', () => {
     const send = (code, b, type = 'application/json', h = {}) => { res.writeHead(code, { 'Content-Type': type, ...(FIXED ? { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'" } : {}), ...h }); res.end(typeof b === 'string' ? b : JSON.stringify(b)); };
     if (u.pathname === '/test/wijzigingen') return send(200, wijzigingen);
     if (u.pathname === '/app.js') return send(200, app, 'application/javascript');
+    if (u.pathname === '/assets/i18n/nl.json') return send(200, { login: { password: 'Wachtwoord', email: 'E-mail', phone: 'Telefoon' } }); // vertalingen: geen gegevens
     if (!u.pathname.startsWith('/api/')) return send(200, shell(), 'text/html; charset=utf-8');
     if (u.pathname === '/api/login') { let j = {}; try { j = JSON.parse(body); } catch { /* leeg */ }
       if (j.g !== TEST.gebruiker || j.w !== TEST.wachtwoord) return send(401, {});
