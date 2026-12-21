@@ -264,9 +264,8 @@ function portaalTests(scan) {
       nota: vaag.length ? `Bij ${vaag.map((x) => x.naam).join(', ')} verscheen geen herkenbaar aanmeldscherm, maar ook geen persoonsgegevens. Kijk dit met de hand na.` : null }, p.zonder.map((x) => ({ title: x.naam, ok: x.uitkomst !== 'gegevens' })));
   add('smal-scherm', 'laag', 'Portal past op een smal scherm (390 pixels breed)', 'De portal past op een smal scherm', 'Op een gsm of klein scherm valt een deel van de portal buiten beeld.',
     'Gemeten op het laatst geopende scherm.', p.smal === null ? { nota: 'Niet gemeten.' } : p.smal > 10 ? { fout: [`De inhoud is ${p.smal} pixels breder dan het scherm.`] } : {});
-  for (const [titel, waarom] of [['Een SOS van een testtoestel verschijnt op kaart en alarmlijst', 'De belangrijkste taak van de portal. Vraagt een echt testtoestel en een afspraak met de eigenaar.'],
-    ['Een gebruiker met minder rechten ziet alleen zijn eigen schermen', 'Vraagt een tweede testaccount met een beperkte rol.'],
-    ['Na afmelden is de portal niet meer te openen', 'De tool meldt zich niet af. Klik op afmelden en daarna op de knop Vorige van de browser.']])
+  // De keuring gaat alleen over de portal zelf, met het ene account van de keurder: geen test met een telefoon of een tweede rol.
+  for (const [titel, waarom] of [['Na afmelden is de portal niet meer te openen', 'De tool meldt zich niet af. Klik op afmelden en daarna op de knop Vorige van de browser.']])
     cases.push({ id: `TC${String(cases.length + 1).padStart(2, '0')}`, type: 'handmatig', sleutel: `hand|${titel}`, prioriteit: 'hoog', pagina: scan.pages[0].url, titel, waarom, automatiseerbaar: false, geautomatiseerd: false, data: {} });
   return { cases, tests };
 }
