@@ -139,6 +139,9 @@ async function portaalScan(url, o = {}) {
       if (rec && eigen(q.url())) rec.geblokkeerd.push(k);
       return route.abort('blockedbyclient');
     });
+    // Live verbinding (WebSocket): opent ze, en komen er gegevens binnen? De snelheid van een echt alarm meten we niet (vraagt een testtoestel).
+    const ws = { geopend: 0, ontvangen: 0, host: null };
+    page.on('websocket', (w) => { ws.geopend++; try { ws.host = new URL(w.url()).host; } catch { /* geen */ } w.on('framereceived', () => { ws.ontvangen++; }); });
     page.on('dialog', (d) => d.dismiss().catch(() => {})); // nooit een "bent u zeker?" bevestigen
     page.on('console', (m) => { if (rec && m.type() === 'error') rec.consoleErrors.push(schoon(m.text())); });
     page.on('pageerror', (e) => rec?.pageErrors.push(/^\W*\w{0,3}\W*$/.test(e.message) ? 'Niet opgevangen fout zonder leesbare tekst (zie de console op dit scherm)' : schoon(e.message)));
@@ -289,7 +292,7 @@ async function portaalScan(url, o = {}) {
     await anon.close();
     return { startUrl: url, origin, scannedAt: new Date().toISOString(), modus: 'portaal', maxPages: max, robotsDisallow: [], sitemapCount: 0, sitemaps: null, steekproef: {}, platform: null, taskPages: [], pages,
       linkChecks: [], externeLinks: { links: [] }, truncated: false, queued: 0, cookies, wettelijk: null,
-      portaal: { schermen: schermen.length, blijftAangemeld, smal, zonder, afgebroken, nietGeopend: [...nietGeopend], geblokkeerd: [...geblokkeerd].map(([k, n]) => `${k}${n > 1 ? ` (${n}x)` : ''}`) } };
+      portaal: { schermen: schermen.length, blijftAangemeld, smal, zonder, afgebroken, websocket: ws, nietGeopend: [...nietGeopend], geblokkeerd: [...geblokkeerd].map(([k, n]) => `${k}${n > 1 ? ` (${n}x)` : ''}`) } };
   } finally { await browser.close(); }
 }
 
@@ -313,6 +316,11 @@ function portaalTests(scan) {
       nota: vaag.length ? `Bij ${vaag.map((x) => x.naam).join(', ')} verscheen geen herkenbaar aanmeldscherm, maar ook geen persoonsgegevens. Kijk dit met de hand na.` : null }, p.zonder.map((x) => ({ title: x.naam, ok: x.uitkomst !== 'gegevens' })));
   add('smal-scherm', 'laag', 'Portal schuift niet zijwaarts op een smal scherm (390 pixels breed)', 'De portal schuift niet zijwaarts op een smal scherm', 'Op een gsm of klein scherm valt een deel van de portal buiten beeld.',
     'Alleen de breedte gemeten, op het laatst geopende scherm. Of alles bruikbaar blijft, is met de hand te bekijken.', p.smal === null ? { nota: 'Niet gemeten.' } : p.smal > 10 ? { fout: [`De inhoud is ${p.smal} pixels breder dan het scherm.`] } : {});
+  const ws = p.websocket || { geopend: 0, ontvangen: 0 };
+  add('live-verbinding', 'middel', 'Live verbinding (WebSocket) opent en ontvangt gegevens', 'De live verbinding werkt',
+    'Een dispatcher krijgt alarmen via een live verbinding. Opent die niet of geeft ze niets door, dan ziet de dispatcher nieuwe meldingen niet.',
+    'Gemeten terwijl de schermen werden bekeken; de snelheid van een echt alarm is niet getest (dat vraagt een testtoestel).',
+    ws.geopend ? (ws.ontvangen ? {} : { fout: ['De live verbinding ging open, maar gaf geen gegevens door.'] }) : { nota: 'Geen live verbinding gezien tijdens de keuring.' });
   // De keuring gaat alleen over de portal zelf, met het ene account van de keurder: geen test met een telefoon of een tweede rol.
   for (const [titel, waarom] of [['Na afmelden is de portal niet meer te openen', 'De tool meldt zich niet af. Klik op afmelden en daarna op de knop Vorige van de browser.']])
     cases.push({ id: `TC${String(cases.length + 1).padStart(2, '0')}`, type: 'handmatig', sleutel: `hand|${titel}`, prioriteit: 'hoog', pagina: scan.pages[0].url, titel, waarom, automatiseerbaar: false, geautomatiseerd: false, data: {} });
@@ -370,7 +378,7 @@ async function runPortaal(url, o = {}) {
   const findings = [...basis.filter((f) => !NIET_VOOR_PORTAAL.test(f.key)), ...extra].map((f) => ({ ...f, portaal: true, ...(f.categorie === 'Klantproces' ? { categorie: 'Testcase' } : {}), ...(f.key.endsWith('zonder-aanmelden') ? { dringend: true, categorie: 'Beveiliging', titel: 'Gegevens zichtbaar zonder aanmelding' } : {}) })).sort((a, b) => orde[a.prioriteit] - orde[b.prioriteit]);
   norm.verrijk(findings); // normreferenties en ernstreden per bevinding
   if (findings.some((f) => f.key.endsWith('zonder-aanmelden'))) console.log('\n   !! DEZELFDE DAG MELDEN aan de eigenaar: de portal toont gegevens zonder aanmelding.\n');
-  const unchecked = [...basis.unchecked, 'alles wat iets wijzigt (aanmaken, opslaan, verwijderen, melding versturen): bewust niet uitgevoerd', 'live verbindingen (WebSocket): niet beoordeeld of gegevens op tijd binnenkomen', 'schermen achter een rij in een tabel (detail van een gebruiker, toestel of alarm), tenzij de keurder ze toevoegde'];
+  const unchecked = [...basis.unchecked, 'alles wat iets wijzigt (aanmaken, opslaan, verwijderen, melding versturen): bewust niet uitgevoerd', 'live verbinding (WebSocket): getest op openen en gegevens; de snelheid waarmee een echt alarm binnenkomt is niet gemeten (vraagt een testtoestel)', 'schermen achter een rij in een tabel (detail van een gebruiker, toestel of alarm), tenzij de keurder ze toevoegde'];
   if (scan.portaal.afgebroken) unchecked.push(`${scan.portaal.schermen - scan.pages.length} schermen: ${scan.portaal.afgebroken}`);
   for (const p of scan.pages.filter((x) => x.geblokkeerd.length)) unchecked.push(`${p.naam}: de tool hield ${[...new Set(p.geblokkeerd)].slice(0, 3).join(', ')} tegen${p.foutenDoorBewaking ? '; scriptfouten op dit scherm zijn daarom niet beoordeeld' : ''}`);
 

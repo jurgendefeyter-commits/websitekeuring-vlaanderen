@@ -3,6 +3,8 @@
 const http = require('http');
 const FIXED = process.argv.includes('--hersteld'); const GEHEUGEN = process.argv.includes('--geheugen'); // sessie alleen in het geheugen: weg na herladen
 const INGEKLAPT = process.argv.includes('--ingeklapt'); // menu met alleen pictogrammen en schermen die traag openen
+const CSP_REPORT = process.argv.includes('--csp-report'); // CSP alleen als report-only (wel gemeten, niet afgedwongen)
+const JETTY = process.argv.includes('--jetty'); // oude serversoftware op de API-antwoorden
 const PORT = Number(process.env.PORT || 4322);
 const TEST = { gebruiker: 'test', wachtwoord: 'test-portaal' };
 const wijzigingen = []; let sessies = new Set(); let n = 0;
@@ -38,7 +40,7 @@ fetch('/assets/i18n/nl.json'); onpopstate = () => toon(); toon();`;
 http.createServer((req, res) => {
   const u = new URL(req.url, `http://localhost:${PORT}`); let body = ''; req.on('data', (d) => { body += d; });
   req.on('end', () => {
-    const send = (code, b, type = 'application/json', h = {}) => { res.writeHead(code, { 'Content-Type': type, ...(FIXED ? { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'" } : {}), ...h }); res.end(typeof b === 'string' ? b : JSON.stringify(b)); };
+    const send = (code, b, type = 'application/json', h = {}) => { res.writeHead(code, { 'Content-Type': type, ...(FIXED ? { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', ...(CSP_REPORT ? { 'Content-Security-Policy-Report-Only': "default-src 'self'" } : { 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'" }) } : (CSP_REPORT ? { 'Content-Security-Policy-Report-Only': "default-src 'self'" } : {})), ...(JETTY && u.pathname.startsWith('/api/') ? { Server: 'Jetty(9.4.0.v20161208)' } : {}), ...h }); res.end(typeof b === 'string' ? b : JSON.stringify(b)); };
     if (u.pathname === '/test/wijzigingen') return send(200, wijzigingen);
     if (u.pathname === '/app.js') return send(200, app, 'application/javascript');
     if (u.pathname === '/assets/i18n/nl.json') return send(200, { login: { password: 'Wachtwoord', email: 'E-mail', phone: 'Telefoon' } }); // vertalingen: geen gegevens

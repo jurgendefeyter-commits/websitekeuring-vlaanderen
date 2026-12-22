@@ -12,6 +12,8 @@ const REF = [
   [/^portaal\|token-opslag/, { api: 'OWASP API2:2023 (Broken Authentication)', asvs: 'ASVS 5.0 – Sessiebeheer', cwe: 'CWE-522' }],
   [/^sec\|cookies/, { asvs: 'ASVS 5.0 – Sessiebeheer', cwe: 'CWE-1004, CWE-614' }],
   [/^header\|content-security-policy/, { asvs: 'ASVS 5.0 – Configuratie', cwe: 'CWE-693, CWE-1021' }],
+  [/^header\|csp-report-only/, { asvs: 'ASVS 5.0 – Configuratie', cwe: 'CWE-693, CWE-1021' }],
+  [/^sec\|server-eol/, { api: 'OWASP A06:2021 (Kwetsbare en verouderde componenten)', asvs: 'ASVS 5.0 – Afhankelijkheden', cwe: 'CWE-1104' }],
   [/^header\|strict-transport-security/, { asvs: 'ASVS 5.0 – Communicatie', cwe: 'CWE-319' }],
   [/^header\|x-content-type-options/, { asvs: 'ASVS 5.0 – Configuratie', cwe: 'CWE-693' }],
   [/^header\|x-frame-options/, { asvs: 'ASVS 5.0 – Configuratie', cwe: 'CWE-1021' }],

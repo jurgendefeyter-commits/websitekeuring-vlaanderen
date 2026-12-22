@@ -50,7 +50,10 @@ test('testportal met fouten: fouten gevonden, niets gewijzigd, geen namen bewaar
 test('herstelde testportal: alle testcases slagen', { timeout: 180000 }, async () => {
   const r = await run(['--hersteld'], 4392);
   assert.deepStrictEqual(r.wijzigingen, []);
-  assert.deepStrictEqual(r.tests.map((t) => [t.status, ...t.errors, ...t.notes]), r.tests.map(() => ['passed']));
+  for (const t of r.tests) {
+    if (/Live verbinding/.test(t.title)) { assert.strictEqual(t.status, 'skipped', 'geen WebSocket op de testportal: niet gemeten'); continue; }
+    assert.deepStrictEqual([t.status, ...t.errors, ...t.notes], ['passed'], t.title);
+  }
   assert.ok(!r.findings.some((f) => /portaal/.test(f.key)), r.findings.map((f) => f.key).join());
 });
 test('portal die de sessie verliest bij herladen: toch alle schermen nagekeken', { timeout: 180000 }, async () => {
@@ -83,4 +86,19 @@ test('normkoppeling: referenties en ernstreden, en een CSV-bijlage', () => {
   assert.strictEqual(regels.length, 4, 'kop + 3 rijen');
   assert.ok(regels[0].includes('normreferenties') && regels[0].includes('ernst_reden'));
   assert.ok(regels[1].includes('API1:2023') && !/[^\r]\n/.test(csv), 'geen rauwe nieuwe regel in een veld');
+});
+test('fase 2: CSP report-only, oude serversoftware en de live-verbinding-testcase', { timeout: 180000 }, async () => {
+  const r = await run(['--hersteld', '--csp-report', '--jetty'], 4395);
+  assert.deepStrictEqual(r.wijzigingen, []);
+  const k = r.findings.map((f) => f.key);
+  assert.ok(k.includes('header|csp-report-only'), `csp-report-only ontbreekt in ${k}`);
+  assert.ok(!k.includes('header|content-security-policy'), 'CSP mag niet als ontbrekend gemeld worden');
+  assert.ok(k.some((x) => x.startsWith('sec|server-eol|Jetty 9.4')), `server-eol ontbreekt in ${k}`);
+  const csp = r.findings.find((f) => f.key === 'header|csp-report-only');
+  assert.ok(csp.norm.some((n) => /CWE-693/.test(n)) && /report-only/i.test(csp.klant));
+  const eol = r.findings.find((f) => f.key.startsWith('sec|server-eol'));
+  assert.ok(eol.norm.some((n) => /CWE-1104/.test(n)));
+  // live-verbinding: testcase bestaat; zonder WebSocket op de testportal is ze "niet gemeten" (skipped), geen fout
+  const lv = r.tests.find((t) => /Live verbinding/.test(t.title));
+  assert.ok(lv && lv.status !== 'failed', `live-verbinding-testcase status ${lv && lv.status}`);
 });

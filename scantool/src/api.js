@@ -43,6 +43,12 @@ const BESCHERMING = [
   [(h) => Object.keys(h).some((k) => /^(x-)?ratelimit-(limit|remaining|policy)$/i.test(k)), 'rem op het aantal verzoeken (RateLimit-headers)'],
 ];
 const VERSIE_HEADERS = ['x-powered-by', 'server', 'x-aspnet-version', 'x-aspnetmvc-version', 'x-runtime', 'x-generator'];
+// Serversoftware waarvan de aangegeven versiereeks voorbij het einde van de gratis (community) ondersteuning is.
+const EINDE_ONDERSTEUNING = [
+  { re: /Jetty\(?9\.4\./i, naam: 'Jetty 9.4', sinds: '2022-06-01', bron: 'jetty.org/security.html' },
+  { re: /Jetty\(?9\.[0-3]\./i, naam: 'Jetty 9.0-9.3', sinds: '2018-01-01', bron: 'jetty.org/security.html' },
+  { re: /Jetty\(?(?:7|8)\./i, naam: 'Jetty 7-8', sinds: '2014-01-01', bron: 'jetty.org/security.html' },
+];
 
 const mask = (v) => String(v).slice(0, 4) + '…';
 const pick = (h, names) => Object.fromEntries(names.filter((n) => h[n]).map((n) => [n, String(h[n]).slice(0, 120)]));
@@ -174,6 +180,17 @@ async function apiChecks({ scan, get, origin, M, out, NEVER, homeHeaders }) {
   if (apiVersie.size) M({ key: 'sec|api-versie-headers', ernst: 'laag', zekerheid: 'vastgesteld', titel: 'De koppeling toont welke software en versie ze gebruikt',
     klant: 'De koppeling achter uw site vertelt welke software en versie ze gebruikt. Dat helpt aanvallers om gericht naar bekende lekken te zoeken.',
     tech: [...apiVersie].slice(0, 5).join(' · ') + ' (op API-adressen, anders dan op de homepagina). Versie-info verbergen.', wie: 'Webdeveloper of hostingpartij' });
+
+  // 7b. Serversoftware voorbij het einde van de gratis (community) ondersteuning: nieuwe lekken worden daar niet meer
+  // standaard gedicht. Alleen op basis van het zichtbare versienummer; het lek zelf wordt niet uitgeprobeerd.
+  const serverStrings = [...new Set([homeHeaders, ...crawl.map((c) => c.headers || {})].flatMap((hh) => VERSIE_HEADERS.map((n) => hh[n]).filter(Boolean)))];
+  for (const e of EINDE_ONDERSTEUNING) {
+    const hit = serverStrings.find((v) => e.re.test(v)); if (!hit) continue;
+    M({ key: `sec|server-eol|${e.naam}`, ernst: 'middel', zekerheid: 'aanwijzing', titel: `${e.naam} krijgt geen standaard beveiligingsupdates meer`,
+      klant: `De koppeling draait op ${e.naam}. Die versiereeks is sinds ${new Date(e.sinds).toLocaleDateString('nl-BE')} voorbij de gratis ondersteuning, dus nieuwe beveiligingslekken worden er niet meer standaard in gedicht.`,
+      tech: `${hit} (uit een API-header). Einde community-ondersteuning ${e.sinds} (${e.bron}); sindsdien zijn er meerdere High-CVE's in latere ${e.naam}-versies hersteld. Upgraden naar een ondersteunde versie, of bevestigen dat de hosting backports toepast. Alleen het versienummer gelezen, niet uitgeprobeerd.`, wie: 'Webdeveloper of hostingpartij' });
+    break; // één melding volstaat
+  }
 
   // 8. Externe diensten die de browser aanroept, en hun sleutels (nooit gebruikt)
   const extern = new Map();
