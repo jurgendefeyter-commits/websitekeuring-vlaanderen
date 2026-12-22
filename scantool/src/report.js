@@ -81,8 +81,9 @@ ${auto.map((c) => { const t = tests.find((t) => t.id === c.id); const ok = t?.st
 </table>
 
 <h2>Voor de webdeveloper</h2>
+${portaal ? `<p class="meta">Elke bevinding verwijst waar mogelijk naar OWASP ASVS 5.0, de OWASP API Security Top 10 2023, WCAG 2.2 en een CWE-nummer. Een machine-leesbare lijst van alle bevindingen staat naast dit rapport als <code>bevindingen.csv</code> en <code>bevindingen.json</code>, klaar om als tickets te importeren.</p>` : ''}
 ${[...cur, ...fixed].length ? `<table><tr><th>Categorie</th><th>Pagina</th><th>Meetgegevens</th><th>Status</th></tr>
-${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}${f.categorie === 'Beveiliging' || f.key?.startsWith('cert|') ? ` · ${esc(SUB.find((x) => x.id === subOf(f.key)).naam)}` : ''}<br>${badge(f.prioriteit, f.dringend)}${f.zekerheid === 'aanwijzing' ? ' <span class="meta">aanwijzing</span>' : ''}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>
+${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}${f.categorie === 'Beveiliging' || f.key?.startsWith('cert|') ? ` · ${esc(SUB.find((x) => x.id === subOf(f.key)).naam)}` : ''}<br>${badge(f.prioriteit, f.dringend)}${f.zekerheid === 'aanwijzing' ? ' <span class="meta">aanwijzing</span>' : ''}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>${f.norm && f.norm.length ? `<br><span class="meta">Referentie: ${esc(f.norm.join(' · '))}</span>` : ''}${f.reden ? `<br><span class="meta">Ernst: ${esc(f.reden)}</span>` : ''}
 ${f.screenshot ? `<details><summary>Screenshot</summary><img class="shot" src="${esc(f.screenshot)}" alt="screenshot"></details>` : ''}</td><td>${st(f.status)}</td></tr>`).join('')}</table>` : '<p>Geen meldingen.</p>'}
 
 <h2>Voorgestelde testcases</h2>

@@ -66,3 +66,21 @@ test('ingeklapt menu met pictogrammen en trage schermen: alles gevonden, met de 
   assert.deepStrictEqual(r.scan.pages.map((p) => [p.naam, new URL(p.url).pathname]), [['Startscherm', '/app/map'], ['Alarmen', '/app/alarms'], ['Gebruikers', '/app/users'], ['Gebieden', '/app/areas'], ['Gebouwen', '/app/buildings']]);
   assert.deepStrictEqual(r.scan.portaal.zonder.map((z) => z.uitkomst), r.scan.portaal.zonder.map(() => 'dicht'), 'een vertaalbestand is geen gegevenslek');
 });
+const norm = require('../src/norm');
+test('normkoppeling: referenties en ernstreden, en een CSV-bijlage', () => {
+  const f = [
+    { key: 'test|portaal|zonder-aanmelden', prioriteit: 'hoog', dringend: true, categorie: 'Beveiliging', pagina: '/app/map', klant: 'Gegevens zichtbaar zonder aanmelding', webbouwer: 'x', status: 'nieuw' },
+    { key: 'portaal|namen', prioriteit: 'laag', categorie: 'Toegankelijkheid', pagina: '27 schermen', klant: 'Knoppen zonder naam', webbouwer: 'y', status: 'open' },
+    { key: 'header|content-security-policy', prioriteit: 'te beoordelen', categorie: 'Beveiliging', pagina: '/', klant: 'CSP ontbreekt', webbouwer: 'z', status: 'open' },
+  ];
+  norm.verrijk(f);
+  assert.ok(f[0].norm.some((r) => /API1:2023/.test(r)) && f[0].norm.some((r) => /CWE-639/.test(r)), 'BOLA-referentie');
+  assert.ok(/grote impact/.test(f[0].reden) && /zonder voorkennis/.test(f[0].reden));
+  assert.ok(f[1].norm.some((r) => /WCAG 2\.2 . 4\.1\.2/.test(r)));
+  assert.ok(f[2].norm.some((r) => /CWE-693/.test(r)));
+  const csv = norm.csvBijlage(f, 'https://dev.voorbeeld.be');
+  const regels = csv.trim().split('\r\n');
+  assert.strictEqual(regels.length, 4, 'kop + 3 rijen');
+  assert.ok(regels[0].includes('normreferenties') && regels[0].includes('ernst_reden'));
+  assert.ok(regels[1].includes('API1:2023') && !/[^\r]\n/.test(csv), 'geen rauwe nieuwe regel in een veld');
+});

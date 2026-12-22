@@ -9,6 +9,7 @@ const { magVerzoekPortaal, magMenuKlik } = require('./veiligheid');
 const { certInfo, httpsDoorverwijzing } = require('./scan');
 const { security } = require('./security');
 const { buildFindings, compare } = require('./findings');
+const norm = require('./norm');
 const { renderReport } = require('./report');
 const apiLog = require('./api');
 const V = require('./vraag');
@@ -367,6 +368,7 @@ async function runPortaal(url, o = {}) {
   const basis = buildFindings(scan, cases, tests, runDir); const extra = portaalBevindingen(scan);
   const orde = { hoog: 0, middel: 1, laag: 2, 'te beoordelen': 3 };
   const findings = [...basis.filter((f) => !NIET_VOOR_PORTAAL.test(f.key)), ...extra].map((f) => ({ ...f, portaal: true, ...(f.categorie === 'Klantproces' ? { categorie: 'Testcase' } : {}), ...(f.key.endsWith('zonder-aanmelden') ? { dringend: true, categorie: 'Beveiliging', titel: 'Gegevens zichtbaar zonder aanmelding' } : {}) })).sort((a, b) => orde[a.prioriteit] - orde[b.prioriteit]);
+  norm.verrijk(findings); // normreferenties en ernstreden per bevinding
   if (findings.some((f) => f.key.endsWith('zonder-aanmelden'))) console.log('\n   !! DEZELFDE DAG MELDEN aan de eigenaar: de portal toont gegevens zonder aanmelding.\n');
   const unchecked = [...basis.unchecked, 'alles wat iets wijzigt (aanmaken, opslaan, verwijderen, melding versturen): bewust niet uitgevoerd', 'live verbindingen (WebSocket): niet beoordeeld of gegevens op tijd binnenkomen', 'schermen achter een rij in een tabel (detail van een gebruiker, toestel of alarm), tenzij de keurder ze toevoegde'];
   if (scan.portaal.afgebroken) unchecked.push(`${scan.portaal.schermen - scan.pages.length} schermen: ${scan.portaal.afgebroken}`);
@@ -381,7 +383,7 @@ async function runPortaal(url, o = {}) {
   const compared = compare(findings, previous ? lees('bevindingen.json') : null);
   fs.mkdirSync(runDir, { recursive: true });
   const schrijf = (f, d) => fs.writeFileSync(path.join(runDir, f), typeof d === 'string' ? d : JSON.stringify(d, null, 2));
-  schrijf('scan.json', scan); schrijf('testcases.json', cases); schrijf('bevindingen.json', findings);
+  schrijf('scan.json', scan); schrijf('testcases.json', cases); schrijf('bevindingen.json', findings); schrijf('bevindingen.csv', norm.csvBijlage(compared.current.concat(compared.fixed), scan.origin));
   schrijf('rapport.html', renderReport({ scan, cases, tests, compared, previousRun: vorigeScan?.scannedAt, unchecked, vorigeModus: vorigeScan?.modus || null }));
   await K.writeSummary(runDir, { scan, findings, tests, cases, previousScores: previous ? lees('scores.json') : null });
   await K.writeReportPdf(runDir);
