@@ -8,13 +8,15 @@ const { prio } = require('./prio');
 const volgorde = (f) => (f.dringend ? 0 : ({ hoog: 1, middel: 2, laag: 3, 'te beoordelen': 4 }[f.prioriteit] ?? 5));
 // Prioriteit als Very High, High, Medium of Low; "te beoordelen" toont als Low met een kleine vermelding.
 const badge = (p, dringend = false) => { const x = prio(p, dringend); return `<span class="b" style="background:${x.bg};color:${x.fg}">${esc(x.naam)}</span>${p === 'te beoordelen' ? ' <span class="meta">te beoordelen</span>' : ''}`; };
-const { scoreSite, SUB, subOf } = require('./summary');
+const { scoreSite, SUB, subOf, subNaam } = require('./summary');
 const { typeNaam, typeZekerheid, TYPES } = require('./sitetype');
 const wettelijk = require('./wettelijk');
 const st = (s) => `<span class="s s-${s}">${esc(s)}</span>`;
 
-function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [], vorigeModus = null }) {
-  const o = scan.origin; const cur = compared.current; const fixed = compared.fixed;
+function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [], vorigeModus = null, dekking = null }) {
+  const o = scan.origin; const fixed = compared.fixed;
+  // Wat het team als verwacht of aanvaard risico markeerde, staat apart en telt niet mee.
+  const cur = compared.current.filter((f) => !f.aanvaard); const aanvaard = compared.current.filter((f) => f.aanvaard);
   const n = (p) => cur.filter((f) => f.prioriteit === p).length;
   const okPages = scan.pages.filter((p) => p.status && p.status < 400).length;
   const avg = Math.round(scan.pages.reduce((a, p) => a + (p.loadMs || 0), 0) / Math.max(1, scan.pages.length));
@@ -40,12 +42,16 @@ tr:last-child td{border-bottom:0}code,.mono{font:12.5px ui-monospace,SFMono-Regu
 .ok{color:#1c6b3a;font-weight:600}.warn{color:#b45d00;font-weight:600}.nok{color:#9b1c1c;font-weight:600}.note{background:#fff;border-left:4px solid var(--accent);padding:12px 16px;border-radius:4px;color:var(--mute);font-size:14px}
 ol.fb{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 14px 14px 36px}ol.fb li{margin:6px 0}
 @page{size:A4;margin:14mm}@media print{body{background:#fff}main{padding:0}details{display:block}}
-details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}img.shot{max-width:100%;border:1px solid var(--line);margin-top:6px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}
+.tk{background:#fff;border:1px solid var(--line);border-radius:8px;margin:14px 0;overflow:hidden;break-inside:avoid}.tk h3{margin:0;padding:10px 12px;font-size:15px;background:#eef1f5;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.tk table{border:0;border-radius:0}.tk th{width:128px;background:none;color:var(--mute);font-weight:600}.tk ol{margin:0;padding-left:18px}.tk .nr{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--accent)}
+.d-gecontroleerd{color:#1c6b3a;font-weight:600}.d-deels{color:#b45d00;font-weight:600}.d-niet{color:#5b6475;font-weight:600}img.shot{max-width:100%;border:1px solid var(--line);margin-top:6px}
 </style></head><body><main>
 <header class="top"><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Websitekeuring · ${previousRun ? 'herkeuring' : 'eerste keuring'} · ${portaal ? 'portalkeuring' : scan.modus === 'veilig' ? 'veilige versie' : 'uitgebreide versie'}</div>
-<h1>${esc(new URL(o).hostname)}</h1><div class="meta"><a href="samenvatting.pdf">Samenvatting voor de zaakvoerder (1 pagina, PDF)</a></div><div class="meta">Gecontroleerd op ${fmt(scan.scannedAt)}${previousRun ? ` · vergeleken met keuring van ${fmt(previousRun)}` : ''}</div>
+<h1>${esc(new URL(o).hostname)}</h1><div class="meta"><a href="samenvatting.pdf">${portaal ? 'Samenvatting (1 pagina, PDF)' : 'Samenvatting voor de zaakvoerder (1 pagina, PDF)'}</a></div><div class="meta">Gecontroleerd op ${fmt(scan.scannedAt)}${previousRun ? ` · vergeleken met keuring van ${fmt(previousRun)}` : ''}</div>
 ${scan.modus === 'veilig' ? `<div class="meta">Veilige versie: alleen gelezen wat een gewone bezoeker ziet, met een trage crawl. Gevoelige adressen, lege formulieren en het winkelmandje werden niet getest; zie "Niet gecontroleerd".${compared.overgeslagen?.length ? ` ${compared.overgeslagen.length} meldingen van de vorige keuring werden niet opnieuw gecontroleerd en tellen niet als hersteld.` : ''}</div>` : ''}
-${portaal ? `<div class="meta">Portalkeuring: de keurder meldde zich zelf aan. Daarna werden ${scan.pages.length} schermen alleen bekeken; er werd niets aangemaakt, gewijzigd of verzonden. Namen en gegevens uit de portal zijn niet bewaard.</div>` : ''}
+${portaal ? `<div class="meta">Portalkeuring: de keurder meldde zich zelf aan. Daarna werden ${scan.pages.length} schermen alleen bekeken; er werd niets aangemaakt, gewijzigd of verzonden. Namen en gegevens uit de portal zijn niet bewaard.</div>
+<div class="meta">Geteste versie: ${scan.portaal?.versie ? `<b>${esc(Object.entries(scan.portaal.versie).map(([k, v]) => `${k} ${v}`).join(' · '))}</b> (zoals de portal ze zelf publiceert)` : 'niet bekend (de portal publiceert geen versie, of ze is bij deze scan niet bewaard)'}</div>` : ''}
 ${vorigeModus && vorigeModus !== (scan.modus || 'uitgebreid') ? `<div class="meta">Let op: de vorige keuring gebruikte de ${vorigeModus === "veilig" ? "veilige" : "uitgebreide"} versie. De vergelijking is daardoor niet volledig.</div>` : ''}
 ${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(typeNaam(scan.sitetype))}</b> (${esc(typeZekerheid(scan.sitetype))})${scan.sitetype.ook?.length ? ` · ook ${esc(scan.sitetype.ook.map((t) => TYPES[t]?.naam || t).join(', '))}` : ''} · herkend aan: ${esc(scan.sitetype.signalen.slice(0, 3).join('; '))}</div>` : ''}</header>
 
@@ -58,16 +64,20 @@ ${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(typeNaam(scan.sitetype))
 ${previousRun ? `<div class="card"><div class="v" style="color:#1c6b3a">${fixed.length}</div><div class="l">hersteld sinds vorige keer</div></div>` : ''}
 </div>
 
-<h2>Samenvatting voor de zaakvoerder</h2>
-${cur.length ? `<table><tr><th>Prioriteit</th><th>Wat er aan de hand is</th><th>Pagina</th><th>Status</th></tr>
-${[...cur].sort((x, y) => volgorde(x) - volgorde(y)).map((f) => `<tr><td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st(f.status)}</td></tr>`).join('')}
-${fixed.map((f) => `<tr><td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st('hersteld')}</td></tr>`).join('')}</table>`
+<h2>${portaal ? 'Overzicht van de bevindingen' : 'Samenvatting voor de zaakvoerder'}</h2>
+${cur.length || fixed.length ? `<table><tr>${portaal ? '<th>Ticket</th>' : ''}<th>Prioriteit</th><th>Wat er aan de hand is</th><th>${portaal ? 'Scherm' : 'Pagina'}</th><th>Status</th></tr>
+${[...cur].sort((x, y) => volgorde(x) - volgorde(y)).map((f) => `<tr>${portaal ? `<td class="mono">${esc(f.nummer || '')}</td>` : ''}<td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st(f.status)}</td></tr>`).join('')}
+${fixed.map((f) => `<tr>${portaal ? `<td class="mono">${esc(f.nummer || '')}</td>` : ''}<td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st('hersteld')}</td></tr>`).join('')}</table>`
     : '<p class="ok">Binnen de afgesproken controles werden geen problemen gevonden.</p>'}
+${aanvaard.length ? `<h3 style="font-size:16px;margin:20px 0 8px">Aanvaard of verwacht</h3>
+<p class="meta">Deze punten vond de keuring opnieuw, maar het team markeerde ze als verwacht gedrag of als aanvaard risico. Ze tellen niet mee in de score.</p>
+<table><tr><th>Ticket</th><th>Wat er aan de hand is</th><th>Beslissing</th><th>Reden</th><th>Door</th></tr>
+${aanvaard.map((f) => `<tr><td class="mono">${esc(f.nummer || '')}</td><td>${esc(f.klant)}</td><td>${esc(f.aanvaard.status)}</td><td>${esc(f.aanvaard.reden)}</td><td>${esc([f.aanvaard.door, f.aanvaard.datum].filter(Boolean).join(', ') || '–')}</td></tr>`).join('')}</table>` : ''}
 
 <h2>Veiligheid per onderdeel</h2>
 <p class="meta">De score Veiligheid (${veilig.score ?? 'niet gemeten'}) is die van het zwakste gecontroleerde onderdeel. Een aanwijzing (bv. een versie met een gekend lek, niet uitgeprobeerd) telt voor de helft. Een onderdeel dat niet of maar deels gecontroleerd kon worden en niets opleverde, krijgt geen score: geen meldingen is dan geen bewijs dat alles in orde is.</p>
 <table><tr><th>Onderdeel</th><th>Score</th><th>Toestand</th><th>Meldingen</th></tr>
-${SUB.map((x) => { const v = veilig.subs[x.id]; return `<tr><td>${x.naam}</td><td>${v.score ?? '–'}</td><td style="color:${v.licht.c};font-weight:600">${v.licht.t}</td><td>${v.items.length ? v.items.map((f) => esc(f.titel || f.webbouwer || f.key)).join('<br>') : v.dekking === 'beperkt' ? `Geen meldingen, maar ${portaal ? 'bij een portalkeuring' : 'in de veilige versie'} slechts deels gecontroleerd (zie "Niet gecontroleerd").` : v.dekking === 'niet' ? 'Niet gemeten (zie "Niet gecontroleerd").' : '–'}</td></tr>`; }).join('')}</table>
+${SUB.map((x) => { const v = veilig.subs[x.id]; return `<tr><td>${subNaam(x, scan.modus)}</td><td>${v.score ?? '–'}</td><td style="color:${v.licht.c};font-weight:600">${v.licht.t}</td><td>${v.items.length ? v.items.map((f) => esc(f.titel || f.webbouwer || f.key)).join('<br>') : v.dekking === 'beperkt' ? `Geen meldingen, maar ${portaal ? 'bij een portalkeuring' : 'in de veilige versie'} slechts deels gecontroleerd (zie "Niet gecontroleerd").` : v.dekking === 'niet' ? 'Niet gemeten (zie "Niet gecontroleerd").' : '–'}</td></tr>`; }).join('')}</table>
 
 ${privacySection(scan, cur)}
 
@@ -80,11 +90,13 @@ ${auto.map((c) => { const t = tests.find((t) => t.id === c.id); const ok = t?.st
     <td>${t?.status === 'skipped' ? `<b>Niet te beoordelen</b><br><span class="meta">${esc((t.notes || []).join(' '))}</span>` : t ? (ok ? '<span class="ok">Geslaagd</span>' : `<span class="nok">Mislukt</span><br><span class="meta">${esc(t.errors.join(' '))}</span>`) : 'Niet uitgevoerd'}</td></tr>`; }).join('')}
 </table>
 
-<h2>Voor de webdeveloper</h2>
+${portaal ? `<h2>Tickets voor het ontwikkelteam</h2>
+<p class="meta">Elke bevinding is een ticket met een vast nummer, dat bij een herkeuring hetzelfde blijft. "Klaar wanneer" is de controle die de herkeuring uitvoert. Waar mogelijk staat er een verwijzing naar OWASP ASVS 5.0, de OWASP API Security Top 10 2023, WCAG 2.2 en een CWE-nummer; een ticket zonder verwijzing is een gewoon werkings- of snelheidspunt. Dezelfde lijst staat naast dit rapport als <code>bevindingen.csv</code> en <code>bevindingen.json</code>, klaar om te importeren. Is iets verwacht gedrag, dan kan het team dat met een reden op de aanvaard-lijst zetten.</p>
+${[...cur, ...aanvaard, ...fixed].length ? [...cur, ...aanvaard, ...fixed].map((f) => ticketKaart(f)).join('') : '<p>Geen tickets.</p>'}` : `<h2>Voor de webdeveloper</h2>
 ${portaal ? `<p class="meta">Elke bevinding verwijst waar mogelijk naar OWASP ASVS 5.0, de OWASP API Security Top 10 2023, WCAG 2.2 en een CWE-nummer. Bevindingen zonder referentie vallen buiten die kaders (bijvoorbeeld een scriptfout, traagheid of een geweigerd verzoek) en zijn gewone werkings- of snelheidspunten. Een machine-leesbare lijst van alle bevindingen staat naast dit rapport als <code>bevindingen.csv</code> en <code>bevindingen.json</code>, klaar om als tickets te importeren.</p>` : ''}
 ${[...cur, ...fixed].length ? `<table><tr><th>Categorie</th><th>Pagina</th><th>Meetgegevens</th><th>Status</th></tr>
 ${[...cur, ...fixed].map((f) => `<tr><td>${esc(f.categorie)}${f.categorie === 'Beveiliging' || f.key?.startsWith('cert|') ? ` · ${esc(SUB.find((x) => x.id === subOf(f.key)).naam)}` : ''}<br>${badge(f.prioriteit, f.dringend)}${f.zekerheid === 'aanwijzing' ? ' <span class="meta">aanwijzing</span>' : ''}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>${f.norm && f.norm.length ? `<br><span class="meta">Referentie: ${esc(f.norm.join(' · '))}</span>` : ''}${f.reden ? `<br><span class="meta">Ernst: ${esc(f.reden)}</span>` : ''}
-${f.screenshot ? `<details><summary>Screenshot</summary><img class="shot" src="${esc(f.screenshot)}" alt="screenshot"></details>` : ''}</td><td>${st(f.status)}</td></tr>`).join('')}</table>` : '<p>Geen meldingen.</p>'}
+${f.screenshot ? `<details><summary>Screenshot</summary><img class="shot" src="${esc(f.screenshot)}" alt="screenshot"></details>` : ''}</td><td>${st(f.status)}</td></tr>`).join('')}</table>` : '<p>Geen meldingen.</p>'}`}
 
 <h2>Voorgestelde testcases</h2>
 <p class="meta">${portaal ? 'Vaste testcases voor een portal.' : 'Automatisch afgeleid uit de scan en het sitetype, daarna door de keurder nagekeken en aangevuld.'} Wat niet automatisch kan, vraagt een afspraak met de eigenaar of een test met de hand.</p>
@@ -96,32 +108,49 @@ ${cases.map((c) => `<tr><td class="mono">${c.id}</td><td>${badge(c.prioriteit)}<
 <div class="cards">
 <div class="card"><div class="v">${okPages}</div><div class="l">${pags} zonder fout</div></div>
 <div class="card"><div class="v">${(avg / 1000).toFixed(1)} s</div><div class="l">gemiddelde laadtijd</div></div>
-<div class="card"><div class="v">${scan.linkChecks.length}</div><div class="l">unieke links gecontroleerd</div></div>
-<div class="card"><div class="v">${scan.cert?.viaProxy ? '–' : scan.cert?.daysLeft ?? '–'}</div><div class="l">dagen geldig certificaat</div></div>
+${portaal ? `<div class="card"><div class="v">${(scan.security?.gegevens?.apiInventaris || []).length}</div><div class="l">API-adressen gezien</div></div>
+${scan.cert && !scan.cert.viaProxy && scan.cert.daysLeft !== undefined ? `<div class="card"><div class="v">${scan.cert.daysLeft}</div><div class="l">dagen geldig certificaat</div></div>` : ''}` : `<div class="card"><div class="v">${scan.linkChecks.length}</div><div class="l">unieke links gecontroleerd</div></div>
+<div class="card"><div class="v">${scan.cert?.viaProxy ? '–' : scan.cert?.daysLeft ?? '–'}</div><div class="l">dagen geldig certificaat</div></div>`}
 </div>
-<details><summary>Alle gescande ${pags} (${scan.pages.length})</summary><table><tr><th>Pagina</th><th>Status</th><th>Laadtijd</th><th>Titel</th></tr>
-${scan.pages.map((p) => `<tr><td class="mono">${esc(p.url.replace(o, '') || '/')}</td><td>${p.status || 'fout'}</td><td>${p.loadMs} ms</td><td>${esc(p.title)}</td></tr>`).join('')}</table></details>
+<details><summary>Alle gescande ${pags} (${scan.pages.length})</summary><table><tr><th>${portaal ? 'Scherm' : 'Pagina'}</th><th>Status</th><th>${portaal ? 'Na herladen' : 'Laadtijd'}</th>${portaal ? '<th>Bij wisselen</th>' : ''}<th>Titel</th></tr>
+${scan.pages.map((p) => `<tr><td class="mono">${esc(p.url.replace(o, '') || '/')}</td><td>${p.status || 'fout'}</td><td>${p.loadMs} ms${p.metingen?.length === 3 ? ' <span class="meta">(middelste van 3)</span>' : ''}</td>${portaal ? `<td>${p.wisselMs != null ? `${p.wisselMs} ms` : '<span class="meta">niet gemeten</span>'}</td>` : ''}<td>${esc(p.title)}</td></tr>`).join('')}</table>
+${portaal ? '<p class="meta">Na herladen: tijd tot de pagina geladen is na een volledige herlaadbeurt. Bij wisselen: tijd tot de laatste gegevensvraag beantwoord is wanneer een gebruiker binnen de portal naar dit scherm gaat.</p>' : ''}</details>
 
 ${apiSection(scan)}
 
-${unchecked.length || scan.cert?.viaProxy ? `<h2>Niet gecontroleerd</h2><p class="note">${unchecked.length ? `Dit werd niet beoordeeld (niet bereikbaar vanaf de meetlocatie, of bewust niet gecontroleerd):</p><ul class="note">${unchecked.map((u) => `<li>${esc(u)}</li>`).join('')}</ul><p class="note">` : ''}${scan.cert?.viaProxy ? 'Het certificaat kon vanaf de meetlocatie niet betrouwbaar gelezen worden (verbinding via een proxy). ' : ''}Laadtijden zijn gemeten vanaf één plaats en kunnen afwijken van wat bezoekers ervaren.</p>` : ''}
+${dekking ? `<h2>Dekking: wat de keuring wel en niet bekeek</h2>
+<p class="meta">Per hoofdstuk van OWASP ASVS 5.0, aangevuld met werking, snelheid en toegankelijkheid. "Deels" betekent: alleen wat zichtbaar is door te kijken, zonder afwijkende verzoeken. Geen bevindingen in een hoofdstuk dat niet of deels bekeken is, zegt dus weinig.</p>
+<table><tr><th style="width:8%">ASVS</th><th style="width:20%">Onderwerp</th><th style="width:12%">Stand</th><th>Wel bekeken</th><th>Niet bekeken</th></tr>
+${dekking.map((d) => `<tr><td class="mono">${esc(d.hoofdstuk || '–')}</td><td>${esc(d.onderwerp)}</td><td class="d-${esc(d.stand)}">${esc(d.stand)}</td><td>${esc(d.wel || '–')}</td><td>${esc(d.niet || '–')}</td></tr>`).join('')}</table>` : ''}
+
+${unchecked.length || scan.cert?.viaProxy ? `<h2>Niet gecontroleerd</h2><p class="note">${unchecked.length ? `Dit werd niet beoordeeld (niet bereikbaar vanaf de meetlocatie, of bewust niet gecontroleerd):</p><ul class="note">${unchecked.map((u) => `<li>${esc(u)}</li>`).join('')}</ul><p class="note">` : ''}${scan.cert?.viaProxy && !portaal ? 'Het certificaat kon vanaf de meetlocatie niet betrouwbaar gelezen worden (verbinding via een proxy). ' : ''}Laadtijden zijn gemeten vanaf één plaats en kunnen afwijken van wat ${portaal ? 'gebruikers' : 'bezoekers'} ervaren.</p>` : ''}
 
 <h2>Wat deze keuring wel en niet aantoont</h2>
 <p class="note">Een waarschuwing is geen bewijs van een beveiligingslek. Deze keuring meldt uitsluitend wat binnen de afgesproken controles zichtbaar was. Ze wijzigt geen code, verstuurt geen formulieren en biedt geen herstellingen aan.
-De keuring is informatief en gebeurde met toestemming van de eigenaar van de website. Ze geeft geen garantie dat de site veilig of foutloos is. Beslissingen op basis van dit rapport blijven de verantwoordelijkheid van de eigenaar; Websitekeuring is daarvoor niet aansprakelijk.
-Dit is geen pentest: ${portaal ? 'er is alleen aangemeld met het testaccount' : 'er is niet ingelogd'}, er zijn geen formulieren ingevuld en geen aanvalsverzoeken gestuurd. Geen bevindingen betekent niet dat de site veilig is.
+De keuring is informatief en gebeurde met toestemming van de eigenaar van de ${portaal ? 'portal' : 'website'}. Ze geeft geen garantie dat de ${portaal ? 'portal' : 'site'} veilig of foutloos is. Beslissingen op basis van dit rapport blijven de verantwoordelijkheid van de eigenaar; Websitekeuring is daarvoor niet aansprakelijk.
+Dit is geen pentest: ${portaal ? 'er is alleen aangemeld met het testaccount' : 'er is niet ingelogd'}, er zijn geen formulieren ingevuld en geen aanvalsverzoeken gestuurd. Geen bevindingen betekent niet dat de ${portaal ? 'portal' : 'site'} veilig is.
 ${db ? ` Gekende lekken: vergeleken met de databank van ${esc(db.bron)} (opgehaald op ${fmt(db.opgehaald)}); een gevonden versie is een aanwijzing, het lek is niet uitgeprobeerd.` : ''}
 ${Object.keys(scan.steekproef || {}).length ? ` Steekproef: per sectie werden hoogstens ${scan.sectionCap} pagina's bekeken; overgeslagen: ${esc(Object.entries(scan.steekproef).map(([k, v]) => `/${k}/ (${v})`).join(', '))}.` : ''}
 ${scan.robotsDisallow.length ? ` Volgens robots.txt werden deze paden overgeslagen: ${esc(scan.robotsDisallow.join(', '))}.` : ''}</p>
 
-<h2>Uw mening telt</h2>
+${portaal ? '' : `<h2>Uw mening telt</h2>
 <p class="note">Websitekeuring is in een gratis proefperiode. Uw antwoord op deze drie korte vragen helpt mij de keuring te verbeteren. Antwoorden is volledig vrijblijvend: een korte e-mail volstaat.</p>
 <ol class="fb"><li>Heeft dit rapport u problemen getoond waarvan u nog niet op de hoogte was?</li>
 <li>Zou u deze websitekeuring aanbevelen aan een andere ondernemer?</li>
-<li>Welk bedrag zou u bereid zijn te betalen voor een dergelijke websitekeuring? € 0 · € 49 · € 99 · € 149 · € 249 of meer</li></ol>
+<li>Welk bedrag zou u bereid zijn te betalen voor een dergelijke websitekeuring? € 0 · € 49 · € 99 · € 149 · € 249 of meer</li></ol>`}
 </main></body></html>`;
 }
 
+
+// Eén ticket van een portalkeuring: alles wat een ontwikkelaar nodig heeft om het op te pakken.
+function ticketKaart(f) {
+  const t = f.ticket || {}; const rij = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '');
+  return `<div class="tk"><h3><span class="nr">${esc(f.nummer || '')}</span><span>${esc(t.titel || f.titel || f.klant)}</span><span>${badge(f.prioriteit, f.dringend)} ${st(f.status)}${f.zekerheid === 'aanwijzing' ? ' <span class="meta">aanwijzing</span>' : ''}${f.aanvaard ? ` <span class="meta">${esc(f.aanvaard.status)}</span>` : ''}</span></h3>
+<table>${rij('Wat', esc(f.klant))}${rij('Dienst', esc((t.dienst || []).join(', ')))}${rij('Scherm', `<span class="mono">${esc(f.pagina)}</span>`)}
+${rij('Nabootsen', t.stappen?.length ? `<ol>${t.stappen.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '')}${rij('Verwacht', esc(t.verwacht))}${rij('Gezien', `<code>${esc(f.webbouwer)}</code>`)}
+${rij('Advies', esc(t.advies))}${rij('Klaar wanneer', esc(t.klaar))}${rij('Referentie', f.norm?.length ? esc(f.norm.join(' · ')) : '')}${rij('Ernst', esc(f.reden))}${rij('Categorie', esc(f.categorie + (f.categorie === 'Beveiliging' ? ` · ${subNaam(SUB.find((x) => x.id === subOf(f.key)), 'portaal')}` : '')))}
+${f.aanvaard ? rij('Beslissing', esc(`${f.aanvaard.status}: ${f.aanvaard.reden}${f.aanvaard.door ? ` (${[f.aanvaard.door, f.aanvaard.datum].filter(Boolean).join(', ')})` : ''}`)) : ''}</table></div>`;
+}
 
 // Privacy en wettelijke vermeldingen: per vraag een antwoord, en de diensten van derden die de site laadt.
 function privacySection(scan, cur) {

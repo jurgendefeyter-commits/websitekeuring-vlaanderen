@@ -59,14 +59,46 @@ function verrijk(findings) {
   return findings;
 }
 
-// Machine-leesbare bijlage voor een issue-tracker: één rij per bevinding, met de normreferenties en de ernstreden.
+// Machine-leesbare bijlage voor een issue-tracker: één rij per bevinding. Bij een portalkeuring is elke rij een ticket,
+// met nummer, titel, dienst, stappen en "klaar wanneer"; bij een bevinding zonder ticket blijven die kolommen leeg.
 function csvBijlage(findings, origin) {
   const veld = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/\s+/g, ' ').trim()}"`;
-  const kop = ['prioriteit', 'dringend', 'zekerheid', 'categorie', 'pagina', 'melding', 'voor_webdeveloper', 'ernst_reden', 'normreferenties', 'status', 'sleutel'];
-  const rij = (f) => [f.prioriteit, f.dringend ? 'ja' : 'nee', f.zekerheid || 'vastgesteld', f.categorie,
-    f.pagina, f.titel ? `${f.titel}: ${f.klant}` : f.klant, f.webbouwer, f.reden || reden(f),
-    (f.norm && f.norm.length ? f.norm : normVoor(f)).join(' | '), f.status || '', f.key];
+  const kop = ['nummer', 'titel', 'prioriteit', 'dringend', 'zekerheid', 'categorie', 'dienst', 'pagina', 'melding', 'stappen', 'verwacht', 'voor_webdeveloper', 'advies', 'klaar_wanneer', 'ernst_reden', 'normreferenties', 'status', 'aanvaard', 'sleutel'];
+  const rij = (f) => { const t = f.ticket || {};
+    return [f.nummer, t.titel, f.prioriteit, f.dringend ? 'ja' : 'nee', f.zekerheid || 'vastgesteld', f.categorie, (t.dienst || []).join(' | '),
+      f.pagina, f.titel ? `${f.titel}: ${f.klant}` : f.klant, (t.stappen || []).map((x, i) => `${i + 1}. ${x}`).join(' '), t.verwacht, f.webbouwer, t.advies, t.klaar, f.reden || reden(f),
+      (f.norm && f.norm.length ? f.norm : normVoor(f)).join(' | '), f.status || '', f.aanvaard ? `${f.aanvaard.status}: ${f.aanvaard.reden}${f.aanvaard.door ? ` (${f.aanvaard.door}${f.aanvaard.datum ? `, ${f.aanvaard.datum}` : ''})` : ''}` : '', f.key]; };
   return [kop, ...findings.map(rij)].map((r) => r.map(veld).join(',')).join('\r\n') + '\r\n';
 }
 
-module.exports = { normVoor, reden, verrijk, csvBijlage };
+// Dekkingstabel van een portalkeuring: per hoofdstuk van OWASP ASVS 5.0 wat de keuring bekeek, en wat niet.
+// Zo ziet een CTO in één blik wat "geen bevindingen" wel en niet betekent. Stand: gecontroleerd, deels, niet of n.v.t.
+function dekking(scan, findings = [], tests = []) {
+  const p = scan.portaal || {}; const cert = scan.cert && !scan.cert.viaProxy && !scan.cert.error; const https = scan.origin.startsWith('https');
+  const ws = p.websocket?.geopend > 0; const meer = scan.pages.length;
+  const rij = (hoofdstuk, onderwerp, stand, wel, niet) => ({ hoofdstuk, onderwerp, stand, wel, niet });
+  return [
+    rij('V1', 'Codering en opschoning van invoer', 'niet', '', 'Vraagt invoer sturen naar de portal. De keuring vult niets in.'),
+    rij('V2', 'Validatie en bedrijfslogica', 'niet', '', 'Er wordt niets aangemaakt, gewijzigd of verzonden.'),
+    rij('V3', 'Beveiliging in de browser', 'deels', 'Beveiligingsheaders, Content-Security-Policy, vlaggen van sessiecookies, onbeveiligd geladen inhoud.', 'Of de Content-Security-Policy in de praktijk elk script tegenhoudt.'),
+    rij('V4', 'API en webdiensten', 'deels', `De gegevensvragen die de portal zelf stuurde op ${meer} schermen: foutcodes, versie-informatie en welke herkomst de API toelaat.`, 'Afwijkende verzoeken, andere nummers of rollen. Adressen die de portal op deze schermen niet aanriep.'),
+    rij('V5', 'Bestanden', 'niet', '', 'Geen uploads of downloads.'),
+    rij('V6', 'Aanmelden', 'deels', 'Of zonder sessie het aanmeldscherm verschijnt.', 'Wachtwoordregels, tweede stap, rem op pogingen en foutmeldingen bij het aanmelden.'),
+    rij('V7', 'Sessiebeheer', 'deels', 'Of de sessie na herladen blijft; vlaggen van sessiecookies; een token in de opslag van de browser.', 'Afmelden, vervaltijd en of de server een oude sessie weigert.'),
+    rij('V8', 'Rechten (autorisatie)', 'deels', `Of er zonder aanmelding persoonsgegevens binnenkomen (steekproef van ${(p.zonder || []).length} schermen).`, 'Rollen onderling en de scheiding tussen klanten: dat vraagt een tweede testaccount.'),
+    rij('V9', 'Tokens', 'niet', '', 'Inhoud, geldigheid en ondertekening van tokens. De keuring leest nooit de waarde van een token.'),
+    rij('V10', 'OAuth en OIDC', 'niet', '', 'Niet onderzocht.'),
+    rij('V11', 'Cryptografie', 'niet', '', 'Niet zichtbaar van buitenaf.'),
+    rij('V12', 'Beveiligde verbinding', https ? (cert ? 'gecontroleerd' : 'deels') : 'niet', https ? `Doorverwijzing van http naar https, HSTS${cert ? ' en het certificaat' : ''}.` : '', https ? (cert ? 'Versies en sleutels van TLS.' : 'Het certificaat was niet te lezen vanaf deze meetplaats. Versies en sleutels van TLS.') : 'De portal gebruikt geen https.'),
+    rij('V13', 'Configuratie', 'deels', 'Versie-informatie in antwoorden en serversoftware voorbij het einde van de ondersteuning.', 'Bekende lekken per versie zijn niet opgezocht. Instellingen op de server zelf.'),
+    rij('V14', 'Gegevensbescherming', 'deels', 'Namen en gegevens uit de portal zijn niet bewaard; alleen veldnamen.', 'Welke velden een rol te veel krijgt, en hoe lang de browser gegevens bewaart.'),
+    rij('V15', 'Veilige code en architectuur', 'niet', '', 'Vraagt inzage in de code.'),
+    rij('V16', 'Logging en foutafhandeling', 'deels', 'Serverfouten (5xx), geweigerde gegevensvragen en niet-opgevangen scriptfouten.', 'Wat de server logt, en hoe de portal reageert als een dienst uitvalt.'),
+    rij('V17', 'WebRTC', 'niet', '', 'Niet onderzocht.'),
+    rij('', 'Werking van de schermen', 'gecontroleerd', `${meer} schermen uit het menu geopend${ws ? '; de live verbinding opende en ontving gegevens' : ''}.`, 'Schermen achter een rij in een tabel, dialoogvensters en alles wat iets wijzigt.'),
+    rij('', 'Snelheid', 'gecontroleerd', scan.pages.some((x) => x.wisselMs != null) ? 'Openen na herladen en wisselen binnen de portal, met de traagste gegevensvragen.' : 'Openen na een volledige herlaadbeurt.', 'Vanaf één meetplaats; de snelheid van een echt alarm is niet gemeten.'),
+    rij('', 'Toegankelijkheid (WCAG 2.2)', 'deels', 'Knoppen en velden zonder naam (4.1.2) en de taal van de pagina (3.1.1).', 'Contrast, toetsenbordbediening, zichtbare focus en klikdoelen.'),
+  ];
+}
+
+module.exports = { normVoor, reden, verrijk, csvBijlage, dekking };

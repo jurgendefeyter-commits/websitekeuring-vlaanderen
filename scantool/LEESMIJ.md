@@ -232,7 +232,23 @@ Kies bij het opstarten **3**, of typ `npm run portaal -- https://dev.voorbeeld.b
 2. Zie je het eerste scherm? Druk dan in de terminal op Enter.
 3. De tool toont de schermen die ze in het menu vond. Mist er een, open het in het venster en typ `+`. Typ nummers om schermen weg te laten. Enter start.
 4. De tool opent elk scherm, noteert fouten, mislukte gegevensverzoeken en laadtijd, en doet de gewone securitycontroles. Ze kijkt ook of de schermen zonder aanmelding dicht zijn. Klik intussen niet in het venster.
-5. Rapport en samenvatting staan in `runs/<adres>_portaal/`.
+5. Daarna wisselt de tool nog eens tussen de schermen zonder te herladen, zoals een gebruiker dat doet, en meet ze hoe lang dat duurt. Een scherm dat na herladen trager is dan 3 seconden, opent ze nog twee keer; de middelste van de drie metingen telt.
+6. Rapport, samenvatting en ticketlijst staan in `runs/<adres>_portaal/`.
+
+**Tickets.** Elke bevinding is een ticket met een vast nummer (PK-001, PK-002 ...), de dienst waar het thuishoort, stappen om het na te bootsen, wat verwacht is en "klaar wanneer". Een ticket houdt zijn nummer bij elke herkeuring; de nummers staan in `runs/<adres>_portaal/tickets.json`. De ticketlijst `bevindingen.csv` kan het team in zijn eigen systeem importeren. Het rapport vermeldt ook welke versie van de portal gekeurd is, als de portal die zelf publiceert.
+
+**Aanvaard-lijst.** Zegt het team dat een bevinding verwacht gedrag is, of een risico dat het bewust aanvaardt? Zet ze dan in `runs/<adres>_portaal/aanvaard.json`. Bij de volgende keuring staat ze apart in het rapport en telt ze niet mee in de score. Een reden is verplicht, en een bevinding die dezelfde dag gemeld moet worden, kan niet aanvaard worden.
+
+```
+[
+  { "ticket": "PK-008", "status": "verwacht", "reden": "Koppeling met de meldkamer is op test niet ingesteld", "door": "naam", "datum": "2026-12-23" },
+  { "ticket": "PK-002", "status": "aanvaard", "reden": "Upgrade gepland in het eerste kwartaal", "door": "naam", "datum": "2026-12-23" }
+]
+```
+
+**Dekkingstabel.** Het technische rapport toont per hoofdstuk van OWASP ASVS 5.0 wat de keuring wel en niet bekeek. Zo is duidelijk wat "geen bevindingen" betekent.
+
+**Opnieuw opmaken.** Is de tool verbeterd en wil je het rapport van een vorige portalkeuring in de nieuwe opmaak, zonder opnieuw aan te melden? Typ `npm run heropmaak -- <map van die keuring>`. De nieuwe bestanden komen in een map ernaast met `-heropmaak` in de naam. Wat de oude scan niet bewaarde, zoals de plaats van een fout in de code of de tijd bij wisselen, kan dan niet verschijnen.
 
 Na het aanmelden blokkeert de tool opslaan, wijzigen, verwijderen en afmelden. Alleen herkenbare leesverzoeken (zoeken, sessie verlengen) mogen nog. Berichten over een live verbinding (WebSocket) kan ze niet blokkeren: klik daarom tijdens de keuring zelf niets aan dat iets verstuurt, zoals een noodmelding.
 

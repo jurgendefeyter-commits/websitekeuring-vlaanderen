@@ -25,6 +25,18 @@ const IMPACT_REIS = {
 const strip = (s) => String(s || '').replace(/\u001b\[[0-9;]*m/g, '');
 const rel = (u, origin) => (u && u.startsWith(origin) ? u.slice(origin.length) || '/' : u);
 
+// Brede toelatingen in een Content-Security-Policy: wat de bescherming grotendeels opheft.
+function cspZwak(beleid) {
+  const uit = [];
+  for (const deel of String(beleid || '').split(';')) {
+    const [naam, ...bronnen] = deel.trim().split(/\s+/); if (!naam || !bronnen.length) continue;
+    if (bronnen.some((b) => /^(https?:|\*)$/i.test(b)) && /^(default|script|connect|img|frame|object|style|font|media|worker)-src$/i.test(naam)) uit.push(`${naam} laat elk ${bronnen.includes('*') ? 'adres' : 'https-adres'} toe`);
+    if (bronnen.includes("'unsafe-inline'") && /^(default|script|style)-src$/i.test(naam)) uit.push(`${naam} staat 'unsafe-inline' toe`);
+    if (bronnen.includes("'unsafe-eval'") && /^(default|script)-src$/i.test(naam)) uit.push(`${naam} staat 'unsafe-eval' toe`);
+  }
+  return uit;
+}
+
 function testResults(json) {
   const out = [];
   const walk = (suite) => {
@@ -163,11 +175,15 @@ function buildFindings(scan, cases, tests, runDir) {
     ['referrer-policy', 'Referrer-Policy', true]];
   for (const [k, name, relevant] of hdrs) {
     if (!relevant) continue;
-    // CSP die alleen als report-only meegestuurd wordt: wel gemeten, maar niet afgedwongen. Dat is geen ontbrekende header.
+    // CSP die alleen als report-only meegestuurd wordt, is geen ontbrekende header. Ze blokkeert niets, en zonder meldadres
+    // (report-to of report-uri) worden overtredingen ook nergens verzameld: de header heeft dan geen effect.
     if (k === 'content-security-policy' && !h[k] && h['content-security-policy-report-only']) {
-      add({ key: 'header|csp-report-only', prioriteit: 'middel', categorie: 'Beveiliging',
-        klant: 'De Content-Security-Policy staat in "report-only": overtredingen worden wel gemeten, maar niet geblokkeerd. De extra beschermingslaag is dus nog niet actief.',
-        pagina: '/', webbouwer: `Alleen Content-Security-Policy-Report-Only aanwezig op ${o}/, geen afdwingende Content-Security-Policy. Na controle van de gemelde overtredingen de policy als afdwingende Content-Security-Policy instellen.` });
+      const beleid = h['content-security-policy-report-only']; const meldadres = /(^|;)\s*report-(to|uri)\s/i.test(beleid);
+      const zwak = cspZwak(beleid);
+      add({ key: 'header|csp-report-only', prioriteit: 'middel', categorie: 'Beveiliging', meldadres,
+        klant: meldadres ? 'De Content-Security-Policy staat in "report-only": overtredingen worden wel gemeld, maar niet geblokkeerd. De extra beschermingslaag is dus nog niet actief.'
+          : 'De Content-Security-Policy staat in "report-only" en heeft geen meldadres: overtredingen worden niet geblokkeerd en ook nergens verzameld. De extra beschermingslaag is dus niet actief.',
+        pagina: '/', webbouwer: `Alleen Content-Security-Policy-Report-Only aanwezig op ${o}/, geen afdwingende Content-Security-Policy. ${meldadres ? 'Na controle van de gemelde overtredingen de policy afdwingend instellen.' : 'De policy heeft geen report-to of report-uri: zonder meldadres heeft de header geen effect. Een meldadres toevoegen of de policy in een testomgeving nakijken, en ze daarna afdwingend instellen.'}${zwak.length ? ` Brede toelatingen in de policy: ${zwak.join('; ')}.` : ''}` });
       continue;
     }
     if (!h[k]) add({ key: `header|${k}`, prioriteit: 'te beoordelen', categorie: 'Beveiliging',
@@ -216,4 +232,4 @@ function compare(current, previous, { veilig = false, nieuweControles = null } =
     fixed: weg.filter((f) => !overgeslagen.includes(f)).map((f) => ({ ...f, status: 'hersteld' })), overgeslagen };
 }
 
-module.exports = { testResults, buildFindings, compare };
+module.exports = { testResults, buildFindings, compare, cspZwak };

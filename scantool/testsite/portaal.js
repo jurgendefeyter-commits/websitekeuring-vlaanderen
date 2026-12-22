@@ -5,6 +5,8 @@ const FIXED = process.argv.includes('--hersteld'); const GEHEUGEN = process.argv
 const INGEKLAPT = process.argv.includes('--ingeklapt'); // menu met alleen pictogrammen en schermen die traag openen
 const CSP_REPORT = process.argv.includes('--csp-report'); // CSP alleen als report-only (wel gemeten, niet afgedwongen)
 const JETTY = process.argv.includes('--jetty'); // oude serversoftware op de API-antwoorden
+const CONFIG404 = process.argv.includes('--config404'); // een scherm vraagt een koppeling op die hier niet ingesteld is (404): een vraag, geen fout
+const TRAAG = process.argv.includes('--traag'); // één scherm opent pas na ruim 3 seconden
 const PORT = Number(process.env.PORT || 4322);
 const TEST = { gebruiker: 'test', wachtwoord: 'test-portaal' };
 const wijzigingen = []; let sessies = new Set(); let n = 0;
@@ -23,7 +25,8 @@ async function toon() {
   if (location.pathname === '/app/areas') stuur('/api/laatst-bekeken'); // schrijft bij het openen: de tool moet dit tegenhouden
   if (s[1]) { const r = await haal(s[1], s[1].endsWith('search') ? { method: 'POST', body: '{}' } : {}); const j = await r.json(); document.getElementById('d').textContent = r.ok ? j.map((x) => x.naam).join(', ') : 'Kon niet laden'; }
   else document.getElementById('d').textContent = 'Geen gebouwen';
-  ${FIXED ? '' : "if (location.pathname === '/app/buildings') throw new Error('gebouw van jan.peeters@voorbeeld.be is undefined');"}
+  ${CONFIG404 ? "if (location.pathname === '/app/alarms') await haal('/api/config/smc');" : ''}
+  ${FIXED ? '' : "if (location.pathname === '/app/buildings') { await haal('/api/buildings/g4s'); throw new Error('gebouw van jan.peeters@voorbeeld.be is undefined'); }"} // foutversie: de server vindt de gegevens niet en de portal vangt dat niet op
 }
 function stuur(u) { return haal(u, { method: 'POST' }); }
 function login() { $('<h1>Aanmelden</h1><p>Testgegevens: ${TEST.gebruiker} / ${TEST.wachtwoord}</p><form><label>Gebruiker <input name="g"></label> <label>Wachtwoord <input type="password" name="w"></label> <button>Log in</button></form>');
@@ -36,13 +39,15 @@ toon = async () => { await gewoon(); const nav = document.querySelector('nav'); 
     nav.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => setTimeout(() => { history.pushState({}, '', b.dataset.k); toon(); }, 1200));
     document.getElementById('klap').onclick = () => { open = !open; teken(); }; };
   teken(); };` : ''}
-fetch('/assets/i18n/nl.json'); onpopstate = () => toon(); toon();`;
+fetch('/assets/i18n/nl.json'); fetch('/assets/config.json'); onpopstate = () => toon(); toon();`;
 http.createServer((req, res) => {
   const u = new URL(req.url, `http://localhost:${PORT}`); let body = ''; req.on('data', (d) => { body += d; });
   req.on('end', () => {
     const send = (code, b, type = 'application/json', h = {}) => { res.writeHead(code, { 'Content-Type': type, ...(FIXED ? { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', ...(CSP_REPORT ? { 'Content-Security-Policy-Report-Only': "default-src 'self'" } : { 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'" }) } : (CSP_REPORT ? { 'Content-Security-Policy-Report-Only': "default-src 'self'" } : {})), ...(JETTY && u.pathname.startsWith('/api/') ? { Server: 'Jetty(9.4.0.v20161208)' } : {}), ...h }); res.end(typeof b === 'string' ? b : JSON.stringify(b)); };
     if (u.pathname === '/test/wijzigingen') return send(200, wijzigingen);
     if (u.pathname === '/app.js') return send(200, app, 'application/javascript');
+    if (u.pathname === '/assets/config.json') return send(200, { version: '2.4.1', build: '20261214.3', production: false }); // de versie die de portal zelf publiceert
+    if (TRAAG && u.pathname === '/app/areas') return setTimeout(() => send(200, shell(), 'text/html; charset=utf-8'), 3200);
     if (u.pathname === '/assets/i18n/nl.json') return send(200, { login: { password: 'Wachtwoord', email: 'E-mail', phone: 'Telefoon' } }); // vertalingen: geen gegevens
     if (!u.pathname.startsWith('/api/')) return send(200, shell(), 'text/html; charset=utf-8');
     if (u.pathname === '/api/login') { let j = {}; try { j = JSON.parse(body); } catch { /* leeg */ }
@@ -53,6 +58,7 @@ http.createServer((req, res) => {
     if (u.pathname === '/api/users/search') return send(200, [{ naam: 'Jan Peeters', email: 'jan.peeters@voorbeeld.be' }]);
     if (req.method !== 'GET') { wijzigingen.push(`${req.method} ${u.pathname}`); console.log(`!!! WIJZIGING ${req.method} ${u.pathname} (mag een portalkeuring nooit doen)`); return send(200, {}); }
     if (u.pathname === '/api/alarms' && !FIXED) return send(500, {});
+    if (u.pathname === '/api/buildings/g4s' || u.pathname === '/api/config/smc') return send(404, {});
     return send(200, u.pathname === '/api/me' ? { naam: 'Test' } : [{ id: 1, naam: 'Jan Peeters', email: 'jan.peeters@voorbeeld.be' }]);
   });
 }).listen(PORT, () => console.log(`Testportal ${FIXED ? '(hersteld)' : '(met fouten)'} op http://localhost:${PORT}/app/map`));
