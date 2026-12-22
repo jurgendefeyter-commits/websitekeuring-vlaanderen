@@ -32,16 +32,23 @@ function normVoor(f) {
   return [r.asvs, r.api, r.wcag, r.cwe].filter(Boolean);
 }
 
-// Ernst in woorden: impact × waarschijnlijkheid. Geeft het cijfer (Very High/High/…) een leesbare reden,
-// zonder een eigen score te verzinnen naast de bestaande prioriteit.
+// Ernst in woorden: geeft het cijfer (Very High/High/…) een leesbare reden. Afgestemd op het soort bevinding,
+// zodat toegankelijkheid of traagheid niet in misbruik-termen wordt beschreven.
 function reden(f) {
+  const cat = (f.categorie || '').toLowerCase();
+  if (/toegankelijk/.test(cat)) return (f.dringend || f.prioriteit === 'hoog')
+    ? 'blokkeert gebruikers met een schermlezer of toetsenbord'
+    : 'hindert gebruikers met een schermlezer of toetsenbord';
+  if (/snelheid/.test(cat)) return 'vertraagt het dagelijks gebruik';
+  if (/browserfout|pagina|werking|gegevens/.test(cat) && !f.dringend && f.prioriteit !== 'hoog')
+    return f.prioriteit === 'middel' ? 'matige impact op de werking × komt in de praktijk voor' : 'kleine impact op de werking';
   const impact = f.dringend ? 'grote impact (toegang tot gegevens of veiligheid van mensen)'
     : f.prioriteit === 'hoog' ? 'grote impact op gebruikers of gegevens'
       : f.prioriteit === 'middel' ? 'matige impact'
         : 'kleine impact (hardening)';
   const kans = f.dringend ? 'zonder voorkennis te misbruiken'
     : f.zekerheid === 'aanwijzing' ? 'vermoeden, nog niet bevestigd'
-      : (f.prioriteit === 'laag' || f.prioriteit === 'te beoordelen') ? 'weinig waarschijnlijk alleen misbruikt'
+      : (f.prioriteit === 'laag' || f.prioriteit === 'te beoordelen') ? 'weinig waarschijnlijk misbruikt'
         : 'realistisch te misbruiken';
   return `${impact} × ${kans}`;
 }

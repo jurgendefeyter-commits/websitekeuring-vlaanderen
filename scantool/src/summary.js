@@ -37,7 +37,7 @@ const SUB = [
   { id: 'browser', naam: 'Browserbescherming' },
 ];
 function subOf(k) {
-  if (/^sec\|(php-eol|versie-headers|api-versie-headers|jquery-oud|bootstrap-oud|cms-versie|cms-lek|plugin-versies|plugin-lek|wp-readme|php-root|php-functies)/.test(k)) return 'software';
+  if (/^sec\|(php-eol|versie-headers|api-versie-headers|server-eol|jquery-oud|bootstrap-oud|cms-versie|cms-lek|plugin-versies|plugin-lek|wp-readme|php-root|php-functies)/.test(k)) return 'software';
   if (/^sec\|(spf|dmarc|www-dubbel|security-txt)/.test(k) || k.startsWith('cert|') || k === 'https-redirect') return 'email';
   if (/^sec\|(login-publiek|xmlrpc|ww-in-url|ww-ander-domein)/.test(k) || /portaal\|(token-opslag|zonder-aanmelden)$/.test(k)) return 'inloggen';
   if (k.startsWith('header|') || k.startsWith('mixed|') || /^sec\|(cookies|formulier-http|api-cors)/.test(k)) return 'browser';
@@ -46,12 +46,14 @@ function subOf(k) {
 const GRIJS = '#6b7386';
 // dekking: 'volledig', 'beperkt' (in de veilige versie maar deels gecontroleerd) of 'niet' (niet gemeten).
 // Zonder meldingen zegt een onderdeel alleen "geen aanwijzingen" als het echt gecontroleerd werd.
-function licht(sub, score, n, platform, dekking = 'volledig') {
+function licht(sub, score, items, platform, dekking = 'volledig') {
+  const n = Array.isArray(items) ? items.length : items;
+  const ernstig = Array.isArray(items) && items.some((f) => f.dringend || f.prioriteit === 'hoog' || f.prioriteit === 'middel');
   if (sub === 'software' && !n && platform?.gehost) return { t: 'beheerd door platform', c: GRIJS };
   if (!n && dekking === 'niet') return { t: 'niet gemeten', c: GRIJS };
   if (!n && dekking === 'beperkt') return { t: 'beperkt gecontroleerd', c: GRIJS };
   if (!n) return { t: 'geen aanwijzingen', c: '#1c6b3a' };
-  if (score >= 85) return { t: 'in orde', c: '#1c6b3a' };
+  if (!ernstig && score >= 85) return { t: 'in orde', c: '#1c6b3a' }; // alleen lage, niet-dringende punten
   if (score >= 60) return { t: 'aandacht', c: '#b45d00' };
   return { t: 'probleem', c: '#9b1c1c' };
 }
@@ -84,7 +86,7 @@ function rule(f, platform) {
       'php-functies': 'Functies die servercommando\'s uitvoeren uitschakelen als de site ze niet nodig heeft.',
       'api-actie': 'Nagaan of elke actieroute van de koppeling alleen werkt voor wie dat mag.', 'api-docs': 'De API-beschrijving afschermen als ze niet voor het publiek bedoeld is, en een testconsole van de live site halen.',
       'api-fout': 'Technische fouten op de server loggen en de bezoeker een algemene melding tonen.', 'api-cors': 'De koppeling alleen openzetten voor de eigen domeinen.',
-      'api-versie-headers': 'Versie-informatie in de antwoorden van de koppeling verbergen.', 'api-sleutel-extern': 'De sleutel in het beheerpaneel van de dienst beperken tot het eigen domein.' };
+      'api-versie-headers': 'Versie-informatie in de antwoorden van de koppeling verbergen.', 'server-eol': 'Upgraden naar een ondersteunde versie, of bij de hostingpartij bevestigen dat ze beveiligingsfixes (backports) toepast.', 'api-sleutel-extern': 'De sleutel in het beheerpaneel van de dienst beperken tot het eigen domein.' };
     const sub = k.split('|')[1];
     return { cat: 'veiligheid', groep: k.startsWith('sec|bestand') ? 'sec|bestand' : k, probleem: f.titel || f.klant, advies: ADV[sub] || 'Laten nakijken.', wie: f.wie || 'Webdeveloper' };
   }
@@ -110,8 +112,9 @@ function rule(f, platform) {
   if (k.startsWith('extern|ander-domein')) return { cat: 'werking', groep: 'extern-ander', probleem: 'Een link stuurt door naar een andere website dan vermeld.', advies: 'Nakijken of dat nog de bedoelde site is en de link bijwerken.', wie: 'Wie de inhoud van de site beheert' };
   if (k.startsWith('link|')) return { cat: 'werking', groep: 'link', probleem: 'Er zijn links die naar een foutpagina leiden.', advies: 'Links aanpassen, de pagina of het document terugplaatsen, of een doorverwijzing instellen.', wie: 'Webdeveloper of wie de inhoud beheert' };
   if (k.startsWith('ontbreekt|afbeelding')) return { cat: 'werking', groep: 'ontbreekt-afb', probleem: 'Er ontbreken afbeeldingen.', advies: 'Afbeeldingen opnieuw uploaden of de verwijzing verwijderen.', wie: 'Wie de inhoud beheert' };
-  if (k.startsWith('ontbreekt|') || k.startsWith('script|')) return { cat: 'werking', groep: 'technisch', probleem: 'Op de pagina\'s ontbreken bestanden of lopen scripts vast.', advies: f.portaal ? 'De scriptfouten uit het technische rapport nabootsen en herstellen.' : 'Opruimen na de laatste update van de site of paginabouwer, ontbrekende onderdelen herstellen.', wie: 'Webdeveloper' };
-  if (k === 'traag') return { cat: 'snelheid', groep: k, probleem: 'De pagina\'s laden traag.', advies: 'Afbeeldingen verkleinen, caching en compressie aanzetten, overbodige plugins en bestanden verwijderen.', wie: 'Webdeveloper, eventueel met de hostingpartij' };
+  if (k.startsWith('ontbreekt|') || k.startsWith('script|')) return { cat: 'werking', groep: 'technisch', probleem: f.portaal ? 'Op sommige schermen lopen scripts vast of ontbreken bestanden.' : 'Op de pagina\'s ontbreken bestanden of lopen scripts vast.', advies: f.portaal ? 'De scriptfouten uit het technische rapport nabootsen en herstellen.' : 'Opruimen na de laatste update van de site of paginabouwer, ontbrekende onderdelen herstellen.', wie: 'Webdeveloper' };
+  if (k === 'traag') return { cat: 'snelheid', groep: k, probleem: f.portaal ? 'Sommige schermen laden traag.' : 'De pagina\'s laden traag.', advies: f.portaal ? 'De trage schermen nakijken: trage API-oproepen, grote bestanden of ontbrekende caching.' : 'Afbeeldingen verkleinen, caching en compressie aanzetten, overbodige plugins en bestanden verwijderen.', wie: 'Webdeveloper, eventueel met de hostingpartij' };
+  if (k === 'header|csp-report-only') return { cat: 'veiligheid', groep: k, probleem: 'De Content-Security-Policy is ingesteld, maar staat op report-only en wordt dus niet afgedwongen.', advies: 'De gemelde overtredingen nakijken en daarna de policy afdwingend instellen (Content-Security-Policy in plaats van alleen Report-Only).', wie: hosted ? `Platform (${platform.naam}), via webdeveloper` : 'Webdeveloper' };
   if (k.startsWith('header|')) return { cat: 'veiligheid', groep: 'header', probleem: 'Enkele aanbevolen beveiligingsinstellingen ontbreken.', advies: hosted ? 'Deze instellingen worden door het platform beheerd. Navragen of ze ingesteld kunnen worden; zo niet, is dit een aanvaardbaar risico.' : 'De ontbrekende beveiligingsheaders instellen op de server. Dit is meestal een kleine ingreep.', wie: hosted ? `Platform (${platform.naam}), via webdeveloper` : 'Hostingpartij of webdeveloper' };
   if (k.startsWith('cert|')) return { cat: 'veiligheid', groep: 'cert', probleem: 'Het websitecertificaat vervalt binnenkort.', advies: 'Automatische verlenging van het certificaat laten instellen of nakijken.', wie: 'Hostingpartij' };
   if (k === 'https-redirect') return { cat: 'veiligheid', groep: k, probleem: 'Bezoekers worden niet altijd naar de beveiligde versie (https) gestuurd.', advies: 'Een permanente doorverwijzing van http naar https instellen.', wie: 'Hostingpartij of webdeveloper' };
@@ -140,7 +143,7 @@ function scoreSite(findings, tests, cases, platform, dekking = {}, modus = null)
   }
   for (const x of SUB) {
     const sb = subs[x.id]; sb.dekking = dekking[x.id] || 'volledig';
-    sb.score = Math.max(0, Math.round(sb.score)); sb.licht = licht(x.id, sb.score, sb.items.length, platform, sb.dekking);
+    sb.score = Math.max(0, Math.round(sb.score)); sb.licht = licht(x.id, sb.score, sb.items, platform, sb.dekking);
     sb.telt = sb.items.length > 0 || sb.dekking === 'volledig'; if (!sb.telt) sb.score = null;
   }
   const gemeten = SUB.filter((x) => subs[x.id].telt);
@@ -181,7 +184,7 @@ function renderSummary({ scan, findings, tests, cases, previousScores, maxActies
   const allActs = actions(findings, scan.platform);
   const acts = allActs.slice(0, maxActies);
   const rest = allActs.slice(maxActies);
-  if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: `Nog ${rest.length} kleinere punten: ${rest.map((a) => a.probleem.replace(/\.$/, '').toLowerCase()).slice(0, 3).join('; ')}${rest.length > 3 ? '; …' : ''}.`, advies: 'Zie het technische rapport voor de details per punt.', wie: [...new Set(rest.flatMap((a) => [/webdeveloper/i.test(a.wie) && 'Webdeveloper', /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && 'Hostingpartij', /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && 'Inhoudsbeheerder', /platform/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
+  if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: `Nog ${rest.length} ${rest.length === 1 ? 'kleiner punt' : 'kleinere punten'}: ${rest.slice(0, 3).map((a) => a.probleem.replace(/\.$/, '')).join('; ')}${rest.length > 3 ? '; en meer' : ''}.`, advies: 'Zie het technische rapport voor de details per punt.', wie: [...new Set(rest.flatMap((a) => [/webdeveloper/i.test(a.wie) && 'Webdeveloper', /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && 'Hostingpartij', /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && 'Inhoudsbeheerder', /platform/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
   const secHoog = sc.per.veiligheid.items.some((x) => x.f.prioriteit === 'hoog');
   const date = new Date(scan.scannedAt).toLocaleDateString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long' });
   const delta = previousScores ? sc.total - previousScores.total : null;
