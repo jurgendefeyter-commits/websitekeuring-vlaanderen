@@ -161,8 +161,18 @@ function buildFindings(scan, cases, tests, runDir) {
   const hdrs = [['strict-transport-security', 'HSTS', o.startsWith('https')], ['content-security-policy', 'Content-Security-Policy', true],
     ['x-content-type-options', 'X-Content-Type-Options', true], ['x-frame-options', 'X-Frame-Options (of CSP frame-ancestors)', !/frame-ancestors/.test(h['content-security-policy'] || '')],
     ['referrer-policy', 'Referrer-Policy', true]];
-  for (const [k, name, relevant] of hdrs) if (relevant && !h[k]) add({ key: `header|${k}`, prioriteit: 'te beoordelen', categorie: 'Beveiliging',
-    klant: `Een aanbevolen beveiligingsinstelling (${name}) ontbreekt. Dit is geen lek, wel een extra beschermingslaag.`, pagina: '/', webbouwer: `Response-header ${name} niet aanwezig op ${o}/` });
+  for (const [k, name, relevant] of hdrs) {
+    if (!relevant) continue;
+    // CSP die alleen als report-only meegestuurd wordt: wel gemeten, maar niet afgedwongen. Dat is geen ontbrekende header.
+    if (k === 'content-security-policy' && !h[k] && h['content-security-policy-report-only']) {
+      add({ key: 'header|csp-report-only', prioriteit: 'middel', categorie: 'Beveiliging',
+        klant: 'De Content-Security-Policy staat in "report-only": overtredingen worden wel gemeten, maar niet geblokkeerd. De extra beschermingslaag is dus nog niet actief.',
+        pagina: '/', webbouwer: `Alleen Content-Security-Policy-Report-Only aanwezig op ${o}/, geen afdwingende Content-Security-Policy. Na controle van de gemelde overtredingen de policy als afdwingende Content-Security-Policy instellen.` });
+      continue;
+    }
+    if (!h[k]) add({ key: `header|${k}`, prioriteit: 'te beoordelen', categorie: 'Beveiliging',
+      klant: `Een aanbevolen beveiligingsinstelling (${name}) ontbreekt. Dit is geen lek, wel een extra beschermingslaag.`, pagina: '/', webbouwer: `Response-header ${name} niet aanwezig op ${o}/` });
+  }
   if (!scan.cert?.viaProxy && scan.cert?.daysLeft !== undefined && scan.cert.daysLeft < 30) add({ key: `cert|${scan.cert.host}`, prioriteit: scan.cert.daysLeft < 14 ? 'hoog' : 'te beoordelen', categorie: 'Certificaat',
     klant: `Het websitecertificaat vervalt over ${scan.cert.daysLeft} dagen.`, pagina: '/', webbouwer: `${scan.cert.host}, geldig tot ${scan.cert.validTo}, uitgever ${scan.cert.issuer}` });
   if (scan.cert?.viaProxy) { /* niet betrouwbaar te meten achter een proxy */ } else if (scan.cert?.error) add({ key: `cert|${new URL(o).hostname}`, prioriteit: 'hoog', categorie: 'Certificaat', klant: 'Het websitecertificaat kon niet gecontroleerd worden.', pagina: '/', webbouwer: scan.cert.error });
@@ -177,8 +187,8 @@ function buildFindings(scan, cases, tests, runDir) {
   }
   for (const t of tests.filter((t) => t.status !== 'passed' && t.status !== 'skipped')) {
     const c = cases.find((c) => c.id === t.id) || {};
-    add({ key: `test|${c.sleutel || `${c.type}|${rel(c.pagina, o)}`}`, prioriteit: c.prioriteit === 'hoog' ? 'hoog' : 'middel', categorie: 'Klantproces',
-      klant: (c.type === 'klantreis' ? IMPACT_REIS[c.reis] : IMPACT[c.type]) || `Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
+    add({ key: `test|${c.sleutel || `${c.type}|${rel(c.pagina, o)}`}`, prioriteit: c.prioriteit === 'hoog' ? 'hoog' : c.type === 'portaal' ? c.prioriteit : 'middel', categorie: 'Klantproces',
+      klant: c.impact || (c.type === 'klantreis' ? IMPACT_REIS[c.reis] : IMPACT[c.type]) || `Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
       screenshot: t.screenshot ? path.relative(runDir, t.screenshot) : null });
   }
   // Privacy en wettelijke vermeldingen (cookietoestemming, privacyverklaring, ondernemingsnummer, webshopregels, toegankelijkheid).

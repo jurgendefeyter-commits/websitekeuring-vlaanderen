@@ -69,6 +69,16 @@ function certInfo(host) {
   });
 }
 
+// Stuurt http://… door naar https? Zonder `api` maakt de functie zelf een verbinding.
+async function httpsDoorverwijzing(start, api) {
+  const eigen = api ? null : await pwRequest.newContext({ userAgent: UA, ...(process.env.HTTPS_PROXY || process.env.https_proxy ? { proxy: { server: process.env.HTTPS_PROXY || process.env.https_proxy } } : {}) });
+  try {
+    const r = await (api || eigen).get('http://' + start.host + '/', { maxRedirects: 0, timeout: 10000 });
+    const loc = r.headers()['location'] || '';
+    return { status: r.status(), location: loc, ok: r.status() >= 300 && r.status() < 400 && loc.startsWith('https://') };
+  } catch (e) { return { error: e.message.split('\n')[0] }; } finally { if (eigen) await eigen.dispose(); }
+}
+
 function detectPlatform(t) {
   const P = [[/myportfolio\.com/i, 'Adobe Portfolio', true], [/wixstatic|wix\.com/i, 'Wix', true], [/squarespace/i, 'Squarespace', true], [/shopify/i, 'Shopify', true],
     [/webflow/i, 'Webflow', true], [/wp-content|wordpress/i, 'WordPress', false], [/joomla|\/media\/com_/i, 'Joomla', false], [/drupal/i, 'Drupal', false]];
@@ -247,11 +257,7 @@ async function scan(startUrl, opts = {}) {
   if (start.protocol === 'https:') {
     cert = await certInfo(start.hostname);
     if (process.env.HTTPS_PROXY || process.env.https_proxy) cert.viaProxy = true; // een proxy kan het certificaat vervangen
-    try {
-      const r = await api.get('http://' + start.host + '/', { maxRedirects: 0, timeout: 10000 });
-      const loc = r.headers()['location'] || '';
-      httpsRedirect = { status: r.status(), location: loc, ok: r.status() >= 300 && r.status() < 400 && loc.startsWith('https://') };
-    } catch (e) { httpsRedirect = { error: e.message.split('\n')[0] }; }
+    httpsRedirect = await httpsDoorverwijzing(start, api);
   }
   await api.dispose();
 
@@ -261,4 +267,4 @@ async function scan(startUrl, opts = {}) {
   return result;
 }
 
-module.exports = { scan };
+module.exports = { scan, certInfo, httpsDoorverwijzing };

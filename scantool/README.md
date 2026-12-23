@@ -11,6 +11,8 @@ Een eenvoudige, werkende demo van de Websitekeuring uit de conceptnota:
 
 Twee versies: **veilig** (standaard; alleen wat een bezoeker ziet, trage crawl, geen gevoelige paden, geen lege formulieren, geen mandje) en **uitgebreid** (`--uitgebreid`). Het menu (`npm start`, `src/menu.js`) vraagt de versie bij het opstarten en bundelt keuring, herkeuring, testcases kiezen, rapporten openen, de lekkendatabank bijwerken en de testsites. Volledige uitleg voor gebruik op een eigen pc: `LEESMIJ.md`.
 
+Daarnaast de **portalkeuring** (`npm run portaal -- <url>`, `src/portaal.js`) voor een webapp achter een login: de keurder meldt zich zelf aan in een zichtbaar venster, daarna worden de schermen alleen bekeken (bewaking: `magVerzoekPortaal` in `src/veiligheid.js`). Testportal: `npm run testsite:portaal`.
+
 **Veiligheid** (`src/veiligheid.js`, zelftest met `npm run zelftest`): de scan en de tests blokkeren elk verzoek dat geen GET is. Enige uitzondering: een webshop-klantreis mag één product in een winkelmandje leggen. Bestellingen, conceptbestellingen en betaaldiensten zijn altijd geblokkeerd, en knoppen om te bestellen, betalen, bevestigen of verzenden worden nooit aangeklikt. Scan alleen sites waarvoor je toestemming hebt van de eigenaar.
 
 ## Installeren

@@ -7,7 +7,7 @@ const { DEFAULT_INDEX } = require('./lekken');
 
 const RUNS = path.join(ROOT, 'runs');
 const SLEUTEL = path.join(ROOT, 'data', 'wordfence-sleutel.txt');
-let veilig = true; // gekozen bij opstart
+let veilig = true; let portaal = false; // gekozen bij opstart
 const fmt = (d) => new Date(d.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, 'T$1:$2:$3.$4Z')).toLocaleString('nl-BE', { dateStyle: 'medium', timeStyle: 'short' });
 
 function domeinen() {
@@ -17,7 +17,8 @@ function domeinen() {
     if (!last) return null;
     let url = null; try { url = JSON.parse(fs.readFileSync(path.join(dir, last, 'scan.json'), 'utf8')).startUrl; } catch { /* oud */ }
     let score = null; try { score = JSON.parse(fs.readFileSync(path.join(dir, last, 'scores.json'), 'utf8')).total; } catch { /* geen */ }
-    return { naam: d, dir, last, url, score, aantal: fs.readdirSync(dir).filter((x) => fs.existsSync(path.join(dir, x, 'bevindingen.json'))).length };
+    let modus = null; try { modus = JSON.parse(fs.readFileSync(path.join(dir, last, 'scan.json'), 'utf8')).modus; } catch { /* oud */ }
+    return { naam: d, dir, last, url, score, portaal: modus === 'portaal', aantal: fs.readdirSync(dir).filter((x) => fs.existsSync(path.join(dir, x, 'bevindingen.json'))).length };
   }).filter(Boolean).sort((a, b) => b.last.localeCompare(a.last));
 }
 
@@ -43,14 +44,21 @@ async function opties() {
 }
 
 async function nieuweKeuring() {
-  let url = await vraag('\nAdres van de website (bv. https://www.voorbeeld.be): ');
+  let url = await vraag(portaal ? '\nAdres van de portal, liefst het eerste scherm na het aanmelden (bv. https://dev.voorbeeld.be/app): ' : '\nAdres van de website (bv. https://www.voorbeeld.be): ');
   if (!url) return;
   if (!/^https?:\/\//.test(url)) url = 'https://' + url;
   try { new URL(url); } catch { console.log('Dat is geen geldig adres.'); return; }
   if (!(await jaNee('Gaf de eigenaar toestemming om deze site te keuren?', false))) { console.log('Keur alleen sites waarvoor de eigenaar toestemming gaf.'); return; }
+  if (portaal) return portalKeuring(url);
   if (vorigeRun(hostDirVan(url))) console.log('Deze site werd al eerder gekeurd: dit wordt een herkeuring.');
   await runKeuring(url, { ...(await opties()), interactief: true });
   await naKeuring(url);
+}
+
+async function portalKeuring(url) {
+  if (vorigeRun(hostDirVan(url, true))) console.log('Deze portal werd al eerder gekeurd: dit wordt een herkeuring.');
+  const r = await require('./portaal').runPortaal(url, { interactief: true });
+  if (r && await jaNee('Map met het rapport openen?', true)) openen(r.runDir);
 }
 
 async function herkeuring() {
@@ -58,6 +66,7 @@ async function herkeuring() {
   if (!d) return;
   const url = d.url || await vraag(`Adres van ${d.naam}: `);
   if (!url) return;
+  if (d.portaal) return portalKeuring(url); // een portal blijft een portalkeuring, welke versie ook gekozen is
   await runKeuring(url, { ...(await opties()), interactief: true });
   await naKeuring(url);
 }
@@ -71,6 +80,7 @@ async function naKeuring(url) {
 async function testcasesKiezen() {
   const d = await kiesDomein('Testcases kiezen voor de volgende keuring: kies de site');
   if (!d) return;
+  if (d.portaal) { console.log('Bij een portalkeuring kies je de schermen tijdens de keuring zelf.'); return; }
   const { identify } = require('./identify'); const { sitetype } = require('./sitetype'); const { goedkeuren } = require('./goedkeuren');
   const scan = JSON.parse(fs.readFileSync(path.join(d.dir, d.last, 'scan.json'), 'utf8'));
   console.log(`\nOp basis van de scan van ${fmt(d.last)}. De keuze geldt voor de volgende keuring of herkeuring van ${d.naam}.`);
@@ -107,10 +117,17 @@ async function rapporten() {
 
 async function demo() {
   console.log('\nDe testsite draait op deze pc op http://localhost:4321 en bevat bewuste fouten.');
-  console.log('  1  Vereniging (company website met contactformulier)\n  2  Webshop (slager met afhaling)\n  3  Quote request website (installateur)\n  4  Booking website (restaurant)');
+  console.log('  1  Vereniging (company website met contactformulier)\n  2  Webshop (slager met afhaling)\n  3  Quote request website (installateur)\n  4  Booking website (restaurant)\n  5  Portal met login (portalkeuring)');
   const k = await vraag('Welke testsite? [1] ', '1');
   const type = { 2: 'webshop', 3: 'offerte', 4: 'reservatie' }[k] || null;
   const hersteld = await jaNee('De herstelde versie (zonder de meeste fouten)?', false);
+  if (k === '5') {
+    console.log('\nMeld je aan met de testgegevens die op het aanmeldscherm staan.');
+    const p = spawn(process.execPath, [path.join(ROOT, 'testsite', 'portaal.js'), ...(hersteld ? ['--hersteld'] : [])], { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
+    await new Promise((r) => setTimeout(r, 800));
+    try { await portalKeuring('http://localhost:4322/app/map'); } finally { p.kill(); }
+    return;
+  }
   const args = [path.join(ROOT, 'testsite', 'server.js'), ...(type ? ['--type', type] : []), ...(hersteld ? ['--hersteld'] : [])];
   const site = spawn(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
   await new Promise((r) => setTimeout(r, 800));
@@ -142,7 +159,7 @@ const KEUZES = [
   ['Lekkendatabank bijwerken (Wordfence)', lekkenBijwerken],
   ['Uitproberen met de testsite', demo],
   ['Uitleg', hulp],
-  ['Andere versie kiezen (veilig of uitgebreid)', kiesVersie],
+  ['Andere versie kiezen (veilig, uitgebreid of portal)', kiesVersie],
 ];
 
 async function kiesVersie() {
@@ -154,19 +171,23 @@ Kies de versie:
   2  Uitgebreide versie
      Alles uit de veilige versie, plus: gevoelige adressen en inlogpagina's opvragen, lege formulieren
      indienen om te zien of ze geweigerd worden, en in een webshop één product in het mandje leggen.
-     Alleen met schriftelijke toestemming van de eigenaar.`);
+     Alleen met schriftelijke toestemming van de eigenaar.
+  3  Portalkeuring (webapp achter een login)
+     Je meldt je zelf aan in een browservenster. Daarna opent de tool de schermen uit het menu en
+     kijkt alleen: opslaan, verwijderen of iets versturen is geblokkeerd.`);
   const k = await vraag('Keuze [1]: ', '1');
   if (k === null) return;
+  portaal = k === '3';
   if (k === '2') veilig = !(await jaNee('Gaf de eigenaar schriftelijk toestemming voor de uitgebreide versie?', false));
   else veilig = true;
-  console.log(`\nGekozen: ${veilig ? 'VEILIGE' : 'UITGEBREIDE'} versie.`);
+  console.log(`\nGekozen: ${portaal ? 'PORTALKEURING' : `${veilig ? 'VEILIGE' : 'UITGEBREIDE'} versie`}.`);
 }
 
 async function menu() {
   console.log('\n=== Websitekeuring ===');
   await kiesVersie();
   for (;;) {
-    console.log(`\n--- ${veilig ? 'Veilige versie' : 'UITGEBREIDE versie'} ---`);
+    console.log(`\n--- ${portaal ? 'Portalkeuring' : veilig ? 'Veilige versie' : 'UITGEBREIDE versie'} ---`);
     const db = fs.existsSync(DEFAULT_INDEX) ? Math.floor((Date.now() - fs.statSync(DEFAULT_INDEX).mtimeMs) / 86400000) : null;
     console.log(`\n${KEUZES.map(([t], i) => `  ${i + 1}  ${t}`).join('\n')}\n  0  Stoppen`);
     if (db === null) console.log('\n  Let op: de lekkendatabank is nog niet opgehaald (keuze 5).');

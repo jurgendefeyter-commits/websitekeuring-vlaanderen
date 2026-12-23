@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Gebruik: node src/keuring.js <url> [--uitgebreid] [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]
+//        node src/keuring.js <url> --portaal   (webapp achter een login; je meldt je zelf aan, zie portaal.js)
 // Standaard de veilige versie; --uitgebreid voor de volledige keuring.
 // Doet scan -> sitetype en testcases -> goedkeuren -> Playwright-tests -> rapport, en vergelijkt met de vorige keuring.
 // Zonder url (of via `npm start`) opent het menu.
@@ -9,7 +10,8 @@ const { goedkeuren } = require('./goedkeuren'); const vraag = require('./vraag')
 const { testResults, buildFindings, compare } = require('./findings'); const { renderReport } = require('./report'); const { renderSummary } = require('./summary');
 
 const ROOT = path.resolve(__dirname, '..');
-const hostDirVan = (url) => path.join(ROOT, 'runs', new URL(url).host.replace(/[:]/g, '_'));
+// Een portalkeuring krijgt een eigen map, zodat ze niet vergeleken wordt met een gewone keuring van hetzelfde adres.
+const hostDirVan = (url, portaal = false) => path.join(ROOT, 'runs', new URL(url).host.replace(/[:]/g, '_') + (portaal ? '_portaal' : ''));
 const vorigeRun = (hostDir, behalve) => (fs.existsSync(hostDir) ? fs.readdirSync(hostDir).filter((d) => d !== behalve && fs.existsSync(path.join(hostDir, d, 'bevindingen.json'))).sort().pop() : null);
 
 async function writeSummary(runDir, data) {
@@ -111,6 +113,9 @@ if (require.main === module) {
   if (!url) {
     if (args.length) { console.error('Gebruik: node src/keuring.js <url> [--uitgebreid] [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]\nOf zonder url voor het menu: npm start'); process.exit(1); }
     require('./menu');
+  } else if (args.includes('--portaal')) {
+    require('./portaal').runPortaal(url, { maxPages: Number(opt('--max-paginas', 50)), vertraging: Math.max(500, Number(opt('--vertraging', 1000))) })
+      .then(() => { vraag.stop(); }).catch((e) => { console.error(`Er ging iets mis: ${e.message}`); process.exit(1); });
   } else {
     runKeuring(url, { maxPages: Number(opt('--max-paginas', 100)), extern: args.includes('--extern'), vertraging: Number(opt('--vertraging', 300)), perSectie: Number(opt('--per-sectie', 25)),
       interactief: args.includes('--geen-vragen') ? false : undefined, veilig: !args.includes('--uitgebreid') })
