@@ -128,9 +128,23 @@ Typ het nummer en druk op Enter. Bij een vraag met `(J/n)` is Enter hetzelfde al
 
 ### Zo verloopt een keuring
 
-1. **Scan.** De tool bekijkt de pagina's en doet de passieve securitycontroles. Tegelijk kijkt ze na wat de wet vraagt: start de site met meten vóór de bezoeker toestemming gaf, is er een privacyverklaring, staat het ondernemingsnummer erop (en klopt het), staan adres en e-mail erop, heeft een webshop verkoopvoorwaarden en uitleg over terugsturen, en kan een bezoeker op de gsm inzoomen. Dat komt in het rapport onder "Privacy en wettelijke vermeldingen" en in de samenvatting als aparte score.
-2. **Sitetype.** De tool herkent het soort site en zegt waaraan, bijvoorbeeld "WooCommerce gevonden in de broncode; 2 productpagina's met een knop om te bestellen". Een webshop wordt het pas met echt winkelbewijs (mandje, productpagina of bestelknop). Alleen een winkelscript in de broncode geeft "mogelijk webshop".
-3. **Sitetype bevestigen.** Daarna vraagt de tool altijd: "Wat voor site is dit?" Kies 1 voor Webshop (B2C), 2 voor Webshop (B2B), of Booking website (reservaties), Quote request website (offertes) of Company website (ook een B2B-site met "request a demo"). Enter houdt wat de tool herkende. Het type bepaalt welke regels gelden: verkoopvoorwaarden en het herroepingsrecht (14 dagen) worden alleen nagekeken bij een webshop voor consumenten. Je keuze wordt per site bewaard; bij een herkeuring vraagt de tool het niet opnieuw. Zonder bevestiging staat "niet bevestigd" in het rapport.
+1. **Scan.** De tool bekijkt de pagina's en doet de passieve securitycontroles. Tegelijk kijkt ze na wat de wet vraagt: start de site met meten vóór de bezoeker toestemming gaf, is er een privacyverklaring, staat het ondernemingsnummer erop (en klopt het), staan adres en e-mail erop, heeft een webshop verkoopvoorwaarden, uitleg over terugsturen en een knop om een aankoop online te herroepen, en kan een bezoeker op de gsm inzoomen. Dat komt in het rapport onder "Privacy en wettelijke vermeldingen" en in de samenvatting als aparte score.
+2. **Sitetype.** De tool herkent het soort site en zegt waaraan, bijvoorbeeld "WooCommerce gevonden in de broncode; 2 productpagina's met een knop om te bestellen". Een webshop wordt het pas met echt winkelbewijs (mandje, productpagina of bestelknop). Alleen een winkelscript in de broncode geeft "mogelijk webshop". Zo is een woord als "Boeken" in het menu ook niet genoeg voor een booking website.
+3. **Sitetype bevestigen.** De tool stelt twee vragen. Eerst: "Wat is het hoofdtype van deze site?" Enter houdt wat de tool herkende.
+
+```
+  1  Company website        6  Content website (blog, nieuws)
+  2  Webshop (B2C)          7  Landing page
+  3  Webshop (B2B)          8  Portfolio
+  4  Booking website        9  Web application
+  5  Quote request website 10  Other (marktplaats, forum, documentatie, iets anders)
+```
+
+Daarna: "Zit er nog iets in?" Typ de nummers van de extra types, bijvoorbeeld `2 6` voor een bedrijf dat ook een webshop en een blog heeft. Typ `0` als er niets extra is. De site krijgt dan de klantreizen van het hoofdtype en van elk extra type.
+
+Het type bepaalt ook welke regels gelden: verkoopvoorwaarden, het herroepingsrecht (14 dagen) en de online herroepingsknop worden alleen nagekeken bij een webshop voor consumenten, ook als die webshop een extra type is. Je keuze wordt per site bewaard; bij een herkeuring vraagt de tool het niet opnieuw. Zonder bevestiging staat "niet bevestigd" in het rapport.
+
+Web application en Other hebben geen eigen klantreizen. Dan lopen de algemene controles (en bij een web application ook het zoeken van de contactgegevens), en het rapport zegt dat erbij. Bestaat een site vooral uit een aanmeldscherm, dan stelt de tool voor om over te schakelen naar de portalkeuring.
 4. **Testcases goedkeuren.** Je ziet een lijst zoals deze:
 
 ```
@@ -154,7 +168,7 @@ Typ het nummer en druk op Enter. Bij een vraag met `(J/n)` is Enter hetzelfde al
 | `i 7` | uitleg bij testcase 7 |
 | `+` | eigen testcase toevoegen: een pagina moet een tekst tonen, een pagina moet werken, of iets om met de hand te testen (komt als notitie in het rapport) |
 | `x 9` | eigen testcase 9 verwijderen |
-| `t` | het sitetype zelf kiezen als de tool zich vergist |
+| `t` | het hoofdtype en de extra types zelf kiezen als de tool zich vergist |
 | Enter of `ok` | starten |
 | `s` | stoppen zonder te testen |
 
@@ -171,7 +185,11 @@ Je keuze wordt per site bewaard in `runs/<domein>/testcases-keuze.json`. Bij een
 | Webshop | productpagina, één product in het mandje, mandje openen, naar de kassa; bij afhaling: kijkt of afhalen te kiezen is | "Bestelling plaatsen" (niets ingevuld) |
 | Booking website | reservatieknoppen op de startpagina werken, formulier openen, invullen met testgegevens. Externe dienst (Zenchef, Resengo, Calendly ...): kijkt alleen of de module laadt | bevestigen |
 | Quote request website | offerteknoppen op de startpagina werken, formulier openen, alle velden invullen met testgegevens, knop staat klaar | verzenden |
-| Company website | via het menu naar Contact, daar staat telefoon, e-mail of formulier | – |
+| Company website, Portfolio, Web application | via het menu naar Contact, daar staat telefoon, e-mail of formulier | – |
+| Content website | een artikel openen vanuit de lijst en kunnen lezen; er staat een datum bij; zoeken vindt het artikel; de RSS-feed werkt | – |
+| Landing page | op een gsm is meteen een knop of formulier te zien; het formulier invullen met testgegevens | verzenden |
+| Landing page | een campagnelink met UTM-codes opent de pagina en de codes blijven staan | – |
+| Portfolio | een project openen vanuit het overzicht; de beelden laden | – |
 | Elke site | menu op gsm-formaat openen en een menu-item kiezen | – |
 
 Testgegevens zijn altijd herkenbaar: naam "Test Websitekeuring", e-mail test@websitekeuring.vlaanderen, telefoon 0470000000 en bij een bericht "TEST door websitekeuring.vlaanderen: dit formulier wordt niet verstuurd."
@@ -201,12 +219,12 @@ Let op de twee streepjes na `keuring`. Zonder menu is de **veilige versie** de s
 | --- | --- | --- |
 | `--uitgebreid` | de uitgebreide versie (zie de tabel bovenaan) | uit: veilige versie |
 | `--max-paginas 50` | hoogstens zoveel pagina's bekijken | 50 veilig, 100 uitgebreid |
-| `--vertraging 500` | wachttijd tussen pagina's in milliseconden (zachter voor kleine servers) | 1000 veilig, 300 uitgebreid |
+| `--vertraging 2000` | wachttijd tussen pagina's in milliseconden (zachter voor kleine servers) | 1000 veilig, 300 uitgebreid |
 | `--per-sectie 10` | hoogstens zoveel pagina's per sectie, bv. per /product/ | 10 veilig, 25 uitgebreid |
 | `--extern` | ook externe links controleren (alleen uitgebreid) | uit |
 | `--geen-vragen` | niets vragen: het voorstel (of de bewaarde keuze voor die site) gebruiken | uit |
 
-Voorbeeld: `npm run keuring -- https://www.voorbeeld.be --max-paginas 50 --vertraging 500`
+Voorbeeld: `npm run keuring -- https://www.voorbeeld.be --max-paginas 30 --vertraging 2000`
 
 Een keuring duurt meestal 2 tot 10 minuten. De uitkomst staat in `runs/<domein>/<datum-en-uur>/`:
 
@@ -287,7 +305,7 @@ Staat er "Tegengehouden verzoeken" in de terminal, dan wou een scherm iets verst
 
 ## 5. Uitproberen met de testsite
 
-De map bevat kleine testsites met bewuste fouten. De makkelijkste weg: menu, keuze **6**. Kies het soort testsite (vereniging, webshop van een slager met afhaling, installateur met offerteaanvragen, restaurant met reservaties) en of je de herstelde versie wilt. Het menu start de testsite, keurt ze en stopt ze daarna weer.
+De map bevat kleine testsites met bewuste fouten. De makkelijkste weg: menu, keuze **6**. Kies het soort testsite (vereniging, webshop van een slager met afhaling, installateur met offerteaanvragen, restaurant met reservaties, portal, blog, landing page, portfolio) en of je de herstelde versie wilt. Het menu start de testsite, keurt ze en stopt ze daarna weer.
 
 Met de hand kan het ook, met twee terminals in `scantool`. Terminal 1:
 
@@ -295,13 +313,13 @@ Met de hand kan het ook, met twee terminals in `scantool`. Terminal 1:
 npm run testsite
 ```
 
-(of `npm run testsite:webshop`, `npm run testsite:offerte`, `npm run testsite:reservatie`). Terminal 2:
+(of `npm run testsite:webshop`, `npm run testsite:offerte`, `npm run testsite:reservatie`, `npm run testsite:blog`, `npm run testsite:landing`, `npm run testsite:portfolio`). Terminal 2:
 
 ```
 npm run keuring -- http://localhost:4321
 ```
 
-Stop daarna de testsite in terminal 1 met Ctrl+C, start de herstelde versie (bv. `npm run testsite:hersteld`, of `node testsite/server.js --type webshop --hersteld`) en voer in terminal 2 dezelfde keuring opnieuw uit. Je ziet dan een herkeuring. In de foutversies faalt telkens één klantreis (de kassa geeft een fout, de offerteknop blijft uitgeschakeld, de reservatieknop leidt naar een foutpagina, het menu is onzichtbaar op gsm).
+Stop daarna de testsite in terminal 1 met Ctrl+C, start de herstelde versie (bv. `npm run testsite:hersteld`, of `node testsite/server.js --type webshop --hersteld`) en voer in terminal 2 dezelfde keuring opnieuw uit. Je ziet dan een herkeuring. In de foutversies faalt telkens minstens één klantreis (de kassa geeft een fout, de offerteknop blijft uitgeschakeld, de reservatieknop leidt naar een foutpagina, het menu is onzichtbaar op gsm, de RSS-feed is stuk, de campagnelink verliest haar codes, een projectbeeld ontbreekt).
 
 De testsite telt elke echte inzending. Op http://localhost:4321/test/inzendingen zie je na een keuring dat alles op 0 staat: er werd niets besteld of verstuurd.
 
@@ -325,9 +343,9 @@ Keuringen van een oudere versie werken als vorige keuring voor een herkeuring. D
 | `node` of `npm` wordt niet herkend | Node.js installeren en een nieuwe terminal openen |
 | `Executable doesn't exist` of iets over een browser | `npx playwright install chromium` opnieuw uitvoeren |
 | PowerShell weigert `npm` ("running scripts is disabled") | eenmalig `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` en bevestigen |
-| De keuring stopt bij een site met een firewall of captcha | `--vertraging 1000` proberen; sommige sites weigeren automatische bezoekers |
+| De keuring stopt bij een site met een firewall of captcha | `--vertraging 2000` proberen; sommige sites weigeren automatische bezoekers |
 | "lekkendatabank niet geladen" in het rapport | stap 3 uitvoeren, of menu keuze 5 |
 | Het menu reageert niet op Ctrl+C | nog eens Ctrl+C, of het venster sluiten; er wordt niets half verstuurd |
-| Sitetype klopt niet | bij het goedkeuren `t` typen en het juiste type kiezen; de keuze wordt bewaard voor die site |
+| Sitetype klopt niet | bij het goedkeuren `t` typen en het juiste hoofdtype en de extra types kiezen; de keuze wordt bewaard voor die site |
 | Klantreis "niet te beoordelen" | de site toonde een robotcontrole of gebruikt een externe dienst; zie de uitleg in het rapport en test eventueel met de hand |
 | Webshop-klantreis: "het winkelmandje is leeg" | soms voegt een webshop toe op een manier die de tool uit voorzorg blokkeert; het rapport noemt dan het geblokkeerde verzoek. Kijk het met de hand na voor je het als fout meldt |

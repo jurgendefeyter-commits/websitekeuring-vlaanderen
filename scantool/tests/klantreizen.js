@@ -109,11 +109,12 @@ async function webshopZoeken(page, c) {
     if (res) expect(res.status(), `De zoekpagina geeft HTTP ${res.status()}`).toBeLessThan(400);
     await page.waitForLoadState('load');
   });
-  await test.step('Het product staat in de resultaten', async () => {
+  const wat = c.data.wat || 'product';
+  await test.step(`Het ${wat} staat in de resultaten`, async () => {
     const pad = new URL(c.data.productUrl).pathname;
     const link = await page.locator(`a[href*="${pad.replace(/"/g, '')}"]`).count();
     const tekst = (await page.locator('body').innerText()).toLowerCase();
-    expect(link > 0 || tekst.includes(c.data.term.toLowerCase()), `Zoeken naar "${c.data.term}" toont het product niet (verwacht: ${pad}).`).toBe(true);
+    expect(link > 0 || tekst.includes(c.data.term.toLowerCase()), `Zoeken naar "${c.data.term}" toont het ${wat} niet (verwacht: ${pad}).`).toBe(true);
   });
 }
 
@@ -291,4 +292,113 @@ async function eigen(page, c) {
   } else expect.soft(errors, `Scriptfout op de pagina: ${errors[0]}`).toEqual([]);
 }
 
-module.exports = { bewaak, webshopZoeken, webshopBestellen, webshopVeilig, formulierReis, contact, gsmMenu, eigen };
+// ---------- Content website (blog of nieuws) ----------
+async function inhoudArtikel(page, c) {
+  let doel = c.data.artikel;
+  if (c.data.lijst) await test.step('De lijst met artikels openen en een artikel kiezen', async () => {
+    await open(page, c.data.lijst, 'de lijst met artikels');
+    const pad = new URL(doel).pathname;
+    const hrefs = await page.locator('a[href]').filter({ visible: true }).evaluateAll((l) => l.map((a) => a.href));
+    const gevonden = hrefs.find((h) => { try { return new URL(h).pathname === pad; } catch { return false; } });
+    expect(gevonden, `In de lijst staat geen zichtbare link naar ${pad}.`).toBeTruthy(); doel = gevonden;
+  });
+  await test.step('Het artikel opent en is leesbaar', async () => {
+    await open(page, doel, 'het artikel');
+    const info = await page.evaluate(() => { const zichtbaar = (e) => !!e && e.getClientRects().length > 0; const t = (document.querySelector('article, main, [role=main]') || document.body).innerText;
+      return { titel: [...document.querySelectorAll('h1, h2')].some((h) => zichtbaar(h) && h.innerText.trim()), woorden: t.split(/\s+/).filter(Boolean).length }; });
+    expect(info.titel, 'Het artikel heeft geen zichtbare titel.').toBe(true);
+    expect(info.woorden, `Het artikel toont bijna geen tekst (${info.woorden} woorden).`).toBeGreaterThan(20);
+  });
+}
+
+async function inhoudDatum(page, c) {
+  await open(page, c.data.artikel, 'het artikel');
+  const r = await page.evaluate(() => {
+    const zichtbaar = (e) => e.getClientRects().length > 0; const doc = (document.querySelector('article, main, [role=main]') || document.body).innerText;
+    const MAAND = 'jan|feb|maa|mrt|mar|apr|mei|may|jun|jul|aug|sep|okt|oct|nov|dec';
+    const datum = [...document.querySelectorAll('time')].some((t) => zichtbaar(t) && t.innerText.trim()) || new RegExp(`\\b\\d{1,2}(st|nd|rd|th)?[ .-]+(${MAAND})[a-z]*\\.?,? +\\d{4}|\\b(${MAAND})[a-z]*\\.? +\\d{1,2},? +\\d{4}|\\b\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4}\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b`, 'i').test(doc);
+    const auteur = [...document.querySelectorAll('[rel=author], [itemprop=author], .author, .byline, [class*="author"]')].some((e) => zichtbaar(e) && e.innerText.trim()) || /(^|\n)\s*(door|by|auteur|geschreven door)[: ]+[A-ZÀ-Ý]/.test(doc);
+    return { datum, auteur };
+  });
+  await test.step(`Auteur: ${r.auteur ? 'staat erbij' : 'niet gevonden (geen fout, wel nuttig voor de lezer)'}`, async () => {});
+  await test.step('Datum staat bij het artikel', async () => { expect(r.datum, 'Bij het artikel staat geen datum.').toBe(true); });
+}
+
+async function inhoudRss(page, c) {
+  await test.step('De RSS-feed opvragen', async () => {
+    const res = await page.request.get(c.data.rss, { maxRedirects: 5 });
+    expect(res.status(), `De RSS-feed ${new URL(c.data.rss).pathname} geeft HTTP ${res.status()}.`).toBeLessThan(400);
+    const t = await res.text();
+    if (ROBOT.test(t.slice(0, 2000)) || /wsidchk|challenge-platform/i.test(t.slice(0, 20000))) { note('De server toonde een robotcontrole in plaats van de RSS-feed. Niet getest.'); test.skip(true, 'robotcontrole'); }
+    expect(/<(rss|feed|rdf:RDF)[\s>]/i.test(t.slice(0, 5000)), 'Het adres van de RSS-feed geeft geen RSS terug.').toBe(true);
+    expect(/<(item|entry)[\s>]/i.test(t), 'De RSS-feed is leeg: er staat geen enkel artikel in.').toBe(true);
+  });
+}
+
+// ---------- Landing page ----------
+async function landingKnop(browser, c, ua) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: `${ua} Mobile`, ignoreHTTPSErrors: true, locale: 'nl-BE' });
+  const log = await bewaak(ctx); const page = await ctx.newPage();
+  try {
+    await open(page, c.data.start, 'de pagina op gsm-formaat');
+    await test.step('Knop of formulier staat in beeld zonder scrollen', async () => {
+      const r = await page.evaluate(() => {
+        const cookie = (e) => { for (let x = e; x && x !== document.body; x = x.parentElement) if (/cookie|consent/i.test(`${x.id} ${typeof x.className === 'string' ? x.className : ''}`)) return true; return false; };
+        const actie = [...document.querySelectorAll('main button, main input[type=submit], form button, form input[type=submit], form input[type=email], a[class*="btn"], a[class*="button"], a[class*="cta"], a[role=button], button')]
+          .filter((e) => e.getClientRects().length && !cookie(e) && !e.closest('[role=search]') && !e.closest('nav') && !/menu|navigatie|cookie|accepte|weiger|sluit|close/i.test(`${e.innerText || ''} ${e.getAttribute('aria-label') || ''} ${typeof e.className === 'string' ? e.className : ''}`))
+          .map((e) => { const b = e.getBoundingClientRect(); return { tekst: (e.innerText || e.value || e.placeholder || e.name || '').trim().slice(0, 40), boven: Math.round(b.top + scrollY), hoog: b.height, breed: b.width }; })
+          .filter((e) => e.hoog >= 16 && e.breed >= 40).sort((a, b) => a.boven - b.boven);
+        return actie[0] || null;
+      });
+      expect(r, 'Op de pagina staat geen knop of formulier.').not.toBeNull();
+      expect(r.boven + Math.min(r.hoog, 24), `De eerste knop of het eerste veld ("${r.tekst}") staat pas op ${r.boven} pixels; een gsm toont er ongeveer 844.`).toBeLessThanOrEqual(844);
+    });
+  } finally { await ctx.close(); }
+  return log;
+}
+
+async function landingFormulier(page, c) {
+  await open(page, c.data.start, 'de pagina');
+  let form = null;
+  await test.step('Het formulier is zichtbaar', async () => { form = await formMetVelden(page, c.data.selector); expect(form, 'Het formulier is niet zichtbaar.').not.toBeNull(); });
+  await test.step('Invullen met testgegevens (niet versturen)', async () => {
+    const r = await vulIn(form); expect(r.ingevuld.length, 'Het formulier heeft geen velden om in te vullen.').toBeGreaterThan(0);
+    if (r.ongeldig.length) note(`Na het invullen met testgegevens weigert het formulier nog: ${r.ongeldig.join(', ')}. Dat kan aan de testgegevens liggen; kijk dit even met de hand na.`);
+  });
+  await test.step('Klaar om te versturen: knop aanwezig, niet aangeklikt', async () => { await klaarOmTeVersturen(form, 'Het formulier'); });
+}
+
+async function landingCampagne(page, c) {
+  await open(page, c.data.start, 'de pagina'); const titel = await page.title();
+  await test.step('De pagina openen met UTM-codes', async () => {
+    const u = new URL(c.data.start); u.searchParams.set('utm_source', 'websitekeuring'); u.searchParams.set('utm_medium', 'test'); u.searchParams.set('utm_campaign', 'keuring');
+    const res = await open(page, u.toString(), 'de pagina met UTM-codes');
+    // Het adres dat de server het laatst beantwoordde. Dat een script de codes daarna uit de adresbalk haalt, is gewoon.
+    expect(new URL(res.url()).searchParams.get('utm_source'), 'Een doorverwijzing laat de UTM-codes vallen: de campagne is dan niet te meten.').toBe('websitekeuring');
+    expect(await page.title(), 'Met UTM-codes toont het adres een andere pagina.').toBe(titel);
+  });
+}
+
+// ---------- Portfolio ----------
+async function portfolioProject(page, c) {
+  const pad = new URL(c.data.project).pathname;
+  await test.step('Het overzicht openen', async () => {
+    await open(page, c.data.overzicht, 'het overzicht');
+    const n = await page.locator('a[href]').evaluateAll((l, p) => l.filter((a) => a.getClientRects().length && a.pathname === p).length, pad);
+    expect(n, `In het overzicht staat geen zichtbare link naar ${pad}.`).toBeGreaterThan(0);
+  });
+  await test.step('Het project openen', async () => { await open(page, c.data.project, 'het project'); });
+  await test.step('De beelden van het project laden', async () => {
+    // Naar beneden scrollen, zodat ook beelden laden die daarop wachten.
+    await page.evaluate(async () => { for (let y = 0; y < Math.min(document.body.scrollHeight, 15000); y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); } });
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+    const r = await page.evaluate(() => { const inKop = (e) => !!e.closest('nav, header, footer');
+      const img = [...document.querySelectorAll('img')].filter((i) => !inKop(i) && (i.currentSrc || i.src));
+      const achtergrond = [...document.querySelectorAll('main *, section *, [class*="project"] *, [class*="gallery"] *')].slice(0, 2000).some((e) => /url\(/.test(getComputedStyle(e).backgroundImage));
+      return { kapot: img.filter((i) => i.complete && !i.naturalWidth).map((i) => new URL(i.currentSrc || i.src).pathname), goed: img.filter((i) => i.naturalWidth > 1).length, anders: achtergrond || !!document.querySelector('video, iframe, canvas, main svg') }; });
+    expect(r.kapot, `Beelden van het project laden niet: ${r.kapot.slice(0, 3).join(', ')}`).toEqual([]);
+    expect(r.goed > 0 || r.anders, 'Op de projectpagina staat geen enkel beeld.').toBe(true);
+  });
+}
+
+module.exports = { inhoudArtikel, inhoudDatum, inhoudRss, landingKnop, landingFormulier, landingCampagne, portfolioProject, bewaak, webshopZoeken, webshopBestellen, webshopVeilig, formulierReis, contact, gsmMenu, eigen };

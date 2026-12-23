@@ -13,6 +13,9 @@
     "testsite:webshop": "node testsite/server.js --type webshop",
     "testsite:offerte": "node testsite/server.js --type offerte",
     "testsite:reservatie": "node testsite/server.js --type reservatie",
+    "testsite:blog": "node testsite/server.js --type inhoud",
+    "testsite:landing": "node testsite/server.js --type landing",
+    "testsite:portfolio": "node testsite/server.js --type portfolio",
     "testsite:portaal": "node testsite/portaal.js",
     "lekken-bijwerken": "node src/lekken.js",
     "zelftest": "node --test \"tests-unit/*.test.js\""

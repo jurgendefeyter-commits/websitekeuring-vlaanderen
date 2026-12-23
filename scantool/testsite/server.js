@@ -2,17 +2,17 @@
 const http = require('http');
 const FIXED = process.env.FIXED === '1' || process.argv.includes('--hersteld');
 const PORT = Number(process.env.PORT || 4321);
-// --type webshop | offerte | reservatie voegt een klantreis toe (voor de klantreis-testcases).
+// --type webshop | offerte | reservatie | inhoud | portfolio | landing voegt een klantreis toe (voor de klantreis-testcases).
 const ti = process.argv.indexOf('--type'); const TYPE = process.env.TYPE || (ti > 0 ? process.argv[ti + 1] : '');
 
-const extraNav = { webshop: '<a href="/winkel/">Winkel</a> <a href="/winkelmand/">Winkelmandje</a>', offerte: '<a href="/offerte/">Offerte</a>', reservatie: '<a href="/reserveren/">Reserveren</a>' }[TYPE] || '';
+const extraNav = { webshop: '<a href="/winkel/">Winkel</a> <a href="/winkelmand/">Winkelmandje</a>', offerte: '<a href="/offerte/">Offerte</a>', reservatie: '<a href="/reserveren/">Reserveren</a>', inhoud: '<a href="/boeken/">Boeken</a>', portfolio: '<a href="/portfolio/">Portfolio</a> <a href="/cv">CV</a>' }[TYPE] || '';
 const nav = `${FIXED ? '<button class="menu-toggle" aria-expanded="false" onclick="var n=document.querySelector(\'nav\');n.classList.toggle(\'open\');this.setAttribute(\'aria-expanded\',n.classList.contains(\'open\'))">Menu</button>' : ''}<nav><a href="/">Home</a> <a href="/over-ons">Over ons</a> <a href="/agenda">Agenda</a>
 <a href="/contact">Contact</a> ${extraNav} ${FIXED ? '' : '<a href="/nieuws">Nieuws</a>'}</nav>
 <form action="/zoeken" method="get" role="search"><input type="search" name="q" placeholder="Zoeken"><button>Zoek</button></form>`;
 // Op een gsm: de foutversie verbergt het menu zonder menuknop; de herstelde versie heeft een menuknop.
 const gsmCss = FIXED ? '<style>.menu-toggle{display:none}@media (max-width:600px){.menu-toggle{display:block}nav{display:none}nav.open{display:block}}</style>' : '<style>@media (max-width:600px){nav{display:none}}</style>';
-const page = (title, body, bodyClass = '') => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="${FIXED ? 'width=device-width,initial-scale=1' : 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'}"><title>${title}</title>${gsmCss}</head>
-<body class="${bodyClass}">${FIXED ? '<script src="/js/agenda.js"></script>' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script><script src=\"/js/app.js\"></script><script src=\"/wp-content/plugins/demo-formulier/demo.js?ver=1.2.0\"></script>"}${TYPE === 'webshop' ? '<script src="/wp-content/plugins/woocommerce/assets/js/frontend/add-to-cart.min.js?ver=9.4.0"></script>' : ''}${nav}<main><h1>${title}</h1>${body}</main>${FIXED ? cookieBanner : nepStatistiek}<footer>info@testsite.local · 09 123 45 67${FIXED ? ` · Testvereniging vzw · Kerkstraat 1, 9000 Gent · ondernemingsnummer BE 0123.456.749 · <a href="/privacy">Privacyverklaring</a>${TYPE === 'webshop' ? ' · <a href="/voorwaarden">Verkoopvoorwaarden</a> · <a href="/retour">Terugsturen</a>' : ''}` : ''}</footer></body></html>`;
+const page = (title, body, bodyClass = '') => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="${FIXED ? 'width=device-width,initial-scale=1' : 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'}"><title>${title}</title>${TYPE === 'inhoud' ? '<link rel="alternate" type="application/rss+xml" href="/feed/">' : ''}${gsmCss}</head>
+<body class="${bodyClass}">${FIXED ? '<script src="/js/agenda.js"></script>' : "<script>window.jQuery={fn:{jquery:'1.12.4'}}</script><script src=\"/js/app.js\"></script><script src=\"/wp-content/plugins/demo-formulier/demo.js?ver=1.2.0\"></script>"}${TYPE === 'webshop' ? '<script src="/wp-content/plugins/woocommerce/assets/js/frontend/add-to-cart.min.js?ver=9.4.0"></script>' : ''}${nav}<main><h1>${title}</h1>${body}</main>${FIXED ? cookieBanner : nepStatistiek}<footer>info@testsite.local · 09 123 45 67${FIXED ? ` · Testvereniging vzw · Kerkstraat 1, 9000 Gent · ondernemingsnummer BE 0123.456.749 · <a href="/privacy">Privacyverklaring</a>${TYPE === 'webshop' ? ' · <a href="/voorwaarden">Verkoopvoorwaarden</a> · <a href="/retour">Terugsturen</a> · <a href="/herroepen">Hier de overeenkomst herroepen</a>' : ''}` : ''}</footer></body></html>`;
 // Privacy en wettelijk. Foutversie: een nagemaakt meetscript zet meteen een _ga-cookie en stuurt een meetverzoek, zonder banner.
 // Herstelde versie: een cookiebanner, het meetscript wacht op toestemming (de keuring klikt nooit op de banner).
 const nepStatistiek = `<script>document.cookie='_ga=GA1.1.1000.1000; path=/'; fetch('https://www.google-analytics.com/g/collect?v=2&tid=G-TEST0000&gcs=G111', { mode: 'no-cors', keepalive: true }).catch(function(){});</script>`;
@@ -36,6 +36,7 @@ const routes = {
   '/privacy': () => FIXED ? page('Privacyverklaring', '<p>Wij gebruiken Google Analytics, alleen na uw toestemming. Gegevens uit het contactformulier bewaren we één jaar.</p>') : null,
   '/voorwaarden': () => FIXED && TYPE === 'webshop' ? page('Verkoopvoorwaarden', '<p>Levering en afhaling, betaling, klachten.</p>') : null,
   '/retour': () => FIXED && TYPE === 'webshop' ? page('Terugsturen', '<p>U hebt 14 dagen bedenktijd (herroepingsrecht).</p>') : null,
+  '/herroepen': () => FIXED && TYPE === 'webshop' ? page('Overeenkomst herroepen', '<form action="/verzend" method="post"><label>Naam <input name="naam" required></label><label>E-mail <input type="email" name="email" required></label><label>Bestelnummer <input name="bestelling" required></label><button>Herroeping bevestigen</button></form>') : null,
   '/bestuur': () => page('Bestuur', '<p>Voorzitter, secretaris, penningmeester.</p>'),
   '/agenda': () => page('Agenda', `<ul>${events.map(e => `<li>${e}</li>`).join('')}</ul>
     ${FIXED ? '' : '<script>window.agendaWidget.render()</script>'}`),
@@ -79,6 +80,31 @@ if (TYPE === 'reservatie') routes['/reserveren/'] = () => page('Reserveren', `<f
   <label>Aantal personen <input type="number" name="personen" min="1" max="12" required></label><label>Naam <input name="naam" required></label>
   <label>E-mail <input type="email" name="email" required></label><label>Telefoon <input type="tel" name="telefoon"></label>
   <button type="submit">Reservering bevestigen</button></form>`);
+// Content website (blog). Foutversie: de artikels tonen geen datum en de RSS-feed geeft 404. "Boeken" in het menu is een
+// rubriek over lezen, geen reservatie.
+const ARTIKELS = ['Winterwandeling langs de Schelde', 'Vijf romans voor lange avonden', 'Soep van pompoen en gember', 'Tentoonstelling over glaskunst', 'Fietsen zonder haast'].map((titel, i) => ({ titel, pad: `/artikel/${titel.toLowerCase().replace(/[^a-z]+/g, '-')}`, datum: `2026-12-${String(18 - i).padStart(2, '0')}`, nl: `${18 - i} december 2026` }));
+if (TYPE === 'inhoud') {
+  const lijst = () => ARTIKELS.map((a) => `<article><h2><a href="${a.pad}">${a.titel}</a></h2><time datetime="${a.datum}">${a.nl}</time></article>`).join('');
+  routes['/'] = () => page('Leesblog', lijst()); routes['/boeken/'] = () => page('Boeken', '<p>Besprekingen van boeken die bijbleven.</p>');
+  for (const a of ARTIKELS) routes[a.pad] = () => page(a.titel, `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: a.titel })}</script>
+    ${FIXED ? `<p class="author">Door An Testers</p><time datetime="${a.datum}">${a.nl}</time>` : ''}<p>${'Dit is een voorbeeldtekst voor de testsite van de keuring. '.repeat(6)}</p>`);
+  const zoek = routes['/zoeken']; routes['/zoeken'] = (u) => { const q = (u.searchParams.get('q') || '').toLowerCase(); const h = ARTIKELS.filter((a) => q && a.titel.toLowerCase().includes(q)); return h.length ? page('Zoekresultaten', h.map((a) => `<p><a href="${a.pad}">${a.titel}</a></p>`).join('')) : zoek(u); };
+}
+const RSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>Leesblog</title>${ARTIKELS.map((a) => `<item><title>${a.titel}</title><link>http://localhost:${PORT}${a.pad}</link></item>`).join('')}</channel></rss>`;
+// Portfolio. Foutversie: het beeld op de projectpagina ontbreekt.
+if (TYPE === 'portfolio') Object.assign(routes, {
+  '/portfolio/': () => page('Portfolio', '<p><a href="/portfolio/huis-aan-de-dijk">Huis aan de dijk</a></p><p><a href="/portfolio/oude-fabriek">Oude fabriek</a></p>'),
+  '/portfolio/huis-aan-de-dijk': () => page('Huis aan de dijk', `<p>Fotoreeks, 2025.</p><img src="${FIXED ? '/img/project.svg' : '/img/weg.jpg'}" alt="gevel">`),
+  '/portfolio/oude-fabriek': () => page('Oude fabriek', '<p>Fotoreeks, 2024.</p><img src="/img/project.svg" alt="hal">'),
+  '/cv': () => page('CV', '<p>Fotograaf sinds 2010.</p>'),
+});
+// Landing page: één pagina zonder menu. Foutversie: de knop staat op een gsm ver naar beneden en blijft uitgeschakeld, en een
+// adres met UTM-codes wordt doorgestuurd zonder die codes.
+if (TYPE === 'landing') { for (const k of Object.keys(routes)) if (k !== '/verzend') delete routes[k];
+  routes['/privacy'] = () => '<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacyverklaring</title></head><body><h1>Privacyverklaring</h1><p>We bewaren uw naam en e-mailadres één jaar.</p><p><a href="/">Terug</a></p></body></html>'; }
+if (TYPE === 'landing') routes['/'] = () => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gratis gids voor uw tuin</title></head><body><main><h1>Gratis gids voor uw tuin</h1>
+  <div style="height:${FIXED ? 40 : 1200}px">Twaalf tips per seizoen.</div><form id="gids" action="/verzend" method="post"><label>Naam <input name="naam" required></label><label>E-mail <input type="email" name="email" required></label>
+  <button type="submit" ${FIXED ? '' : 'disabled'}>Stuur mij de gids</button></form></main><footer>info@testsite.local · 09 123 45 67 · <a href="/privacy">Privacyverklaring</a></footer></body></html>`;
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
 http.createServer((req, res) => {
@@ -96,6 +122,10 @@ http.createServer((req, res) => {
   if (host === 'partner-tekoop.localhost') return send(200, '<!doctype html><title>partner-tekoop.localhost</title><h1>This domain is for sale</h1><p>Make an offer for this domain.</p>');
   if (host === 'partner-overgenomen.localhost') return send(200, '<!doctype html><title>Free porn videos</title><meta name="rating" content="RTA-5042-1996-1400-1577-RTA"><h1>Testpagina: overgenomen domein</h1>');
   if (u.pathname === '/robots.txt') return send(200, 'User-agent: *\nDisallow: /beheer\n', 'text/plain');
+  if (u.pathname === '/feed/' && TYPE === 'inhoud' && FIXED) return send(200, RSS, 'application/rss+xml');
+  if (u.pathname === '/img/project.svg') return send(200, '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#789"/></svg>', 'image/svg+xml');
+  if (TYPE === 'landing' && !FIXED && u.pathname === '/' && u.searchParams.has('utm_source')) return send(302, '', 'text/plain', { Location: '/' });
+  if (u.pathname === '/sitemap.xml' && TYPE === 'landing') return send(404, '');
   if (u.pathname === '/sitemap.xml') return send(200, `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     ${['/', '/over-ons', '/agenda', '/contact'].map(p => `<url><loc>http://localhost:${PORT}${p}</loc></url>`).join('')}</urlset>`, 'application/xml');
   if (!FIXED && u.pathname === '/.env') return send(200, 'APP_ENV=production\nDB_PASSWORD=geheim\n', 'text/plain');

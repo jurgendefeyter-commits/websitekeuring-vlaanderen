@@ -122,6 +122,16 @@ function regel(f, platform) {
   if (k.startsWith('test|klantreis|reservatie')) return { cat: 'klant', groep: k, probleem: 'Klanten raken niet vlot tot aan het bevestigen van een reservatie.', advies: 'Een duidelijke knop "Reserveren" op de startpagina en het reservatieformulier laten nakijken.', wie: 'Webdeveloper of de reservatiedienst' };
   if (k.startsWith('test|klantreis|offerte')) return { cat: 'klant', groep: k, probleem: 'Het offerteformulier is niet volledig in te vullen.', advies: 'Het offerteformulier zelf eens invullen en laten herstellen wat vastloopt.', wie: 'Webdeveloper' };
   if (k.startsWith('test|klantreis|contact')) return { cat: 'klant', groep: k, probleem: 'Via het menu vinden bezoekers niet hoe ze u bereiken.', advies: 'Een menu-item Contact met telefoon, e-mail of formulier.', wie: 'Webdeveloper of wie de inhoud beheert' };
+  { const NIEUW = {
+    'inhoud-artikel': ['klant', 'Lezers kunnen een artikel niet openen of lezen.', 'Een artikel openen vanuit de lijst en laten herstellen wat vastloopt.', 'Webdeveloper'],
+    'inhoud-datum': ['werking', 'Bij artikels staat geen datum.', 'De publicatiedatum tonen bij elk artikel.', 'Webdeveloper'],
+    'inhoud-zoeken': ['werking', 'Wie een artikel zoekt, vindt het niet.', 'De zoekfunctie laten nakijken, ook op woorden uit de titel.', 'Webdeveloper'],
+    'inhoud-rss': ['werking', 'De RSS-feed werkt niet.', 'De RSS-feed herstellen, of de verwijzing ernaar weghalen.', 'Webdeveloper'],
+    'landing-knop': ['klant', 'Op een gsm staat de knop of het formulier niet meteen in beeld.', 'De knop hoger zetten, zodat ze zonder scrollen zichtbaar is.', 'Webdeveloper of wie de inhoud beheert'],
+    'landing-formulier': ['klant', 'Het formulier van de landingspagina is niet volledig in te vullen.', 'Het formulier zelf eens invullen en laten herstellen wat vastloopt.', 'Webdeveloper'],
+    'landing-campagne': ['werking', 'Campagnelinks met UTM-codes komen niet goed aan.', 'De doorverwijzing aanpassen zodat de codes behouden blijven.', 'Webdeveloper'],
+    'portfolio-project': ['klant', 'Een project openen of de beelden ervan bekijken lukt niet.', 'De projectpagina openen en ontbrekende beelden terugplaatsen.', 'Wie de inhoud beheert, met de webdeveloper'],
+  }[k.split('|')[2]]; if (k.startsWith('test|klantreis|') && NIEUW) return { cat: NIEUW[0], groep: k, probleem: NIEUW[1], advies: NIEUW[2], wie: NIEUW[3] }; }
   if (k.startsWith('test|klantreis|gsm-menu')) return { cat: 'werking', groep: k, probleem: 'Het menu werkt niet goed op een gsm.', advies: 'Het menu op een smartphone laten testen en herstellen.', wie: 'Webdeveloper' };
   if (k.startsWith('test|eigen-')) return { cat: 'werking', groep: k, probleem: f.klant, advies: 'De pagina laten nakijken.', wie: 'Webdeveloper of wie de inhoud beheert' };
   if (k.startsWith('test|contactgegevens')) return { cat: 'klant', groep: k, probleem: 'Op de startpagina staan geen telefoon of e-mailadres.', advies: 'Telefoonnummer en e-mailadres zichtbaar maken in de kop of voettekst.', wie: 'Wie de teksten van de site beheert' };

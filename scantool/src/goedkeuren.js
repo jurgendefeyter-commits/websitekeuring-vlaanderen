@@ -3,7 +3,7 @@
 // bewaard in runs/<domein>/testcases-keuze.json, zodat een herkeuring dezelfde testcases gebruikt.
 const fs = require('fs');
 const { vraag, jaNee } = require('./vraag');
-const { TYPES, typeNaam } = require('./sitetype');
+const { TYPES, typeNaam, ookNamen, beperktTekst } = require('./sitetype');
 const { prio } = require('./prio');
 
 const PRIO = { hoog: 3, middel: 2, laag: 1 };
@@ -12,10 +12,10 @@ function laadKeuze(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 }
 
-// stKeuze = { type, doelgroep, bevestigd }: wat de keurder over het sitetype besliste (type null = wat de tool herkende).
+// stKeuze = { type, doelgroep, ook, bevestigd }: wat de keurder over het sitetype besliste (type of ook null = wat de tool herkende).
 function bewaarKeuze(file, cases, stKeuze) {
   if (!file) return;
-  const keuze = { bijgewerkt: new Date().toISOString(), sitetype: stKeuze?.type || null, doelgroep: stKeuze?.doelgroep || null, sitetypeBevestigd: !!stKeuze?.bevestigd,
+  const keuze = { bijgewerkt: new Date().toISOString(), sitetype: stKeuze?.type || null, doelgroep: stKeuze?.doelgroep || null, ook: stKeuze?.ook || null, sitetypeBevestigd: !!stKeuze?.bevestigd,
     aan: cases.filter((c) => c.geautomatiseerd).map((c) => c.sleutel),
     uit: cases.filter((c) => c.automatiseerbaar && !c.geautomatiseerd).map((c) => c.sleutel),
     eigen: cases.filter((c) => c.bron === 'eigen').map(({ id, geautomatiseerd, ...c }) => ({ ...c, aan: !!geautomatiseerd })) };
@@ -36,10 +36,13 @@ function pasKeuzeToe(cases, keuze) {
 
 const pad = (u, origin) => (u && u.startsWith(origin) ? u.slice(origin.length) || '/' : u || '');
 
+const mogelijkTekst = (m) => `Mogelijk ook ${TYPES[m.type].naam.toLowerCase()}: ${m.signalen.join('; ')}. ${m.type === 'webshop' ? 'Geen mandje, productpagina of bestelknop gevonden.' : 'Geen formulier of reservatiedienst gevonden.'}`;
+
 function toon(cases, st, origin) {
-  console.log(`\nSitetype: ${typeNaam(st)}${st.bevestigd ? ' · bevestigd' : st.zekerheid === 'waarschijnlijk' ? ' · waarschijnlijk, niet bevestigd' : ' · niet bevestigd'}${st.ook?.length ? `, ook ${st.ook.map((t) => TYPES[t].naam.toLowerCase()).join(', ')}` : ''}`);
+  console.log(`\nSitetype: ${typeNaam(st)}${st.bevestigd ? ' · bevestigd' : st.zekerheid === 'waarschijnlijk' ? ' · waarschijnlijk, niet bevestigd' : ' · niet bevestigd'}${st.ook?.length ? `, ook ${ookNamen(st).join(', ')}` : ''}`);
   if (st.signalen?.length) console.log(`  Herkend aan: ${st.signalen.slice(0, 3).join('; ')}`);
-  for (const m of st.mogelijk || []) console.log(`  Mogelijk ook ${TYPES[m.type].naam.toLowerCase()}: ${m.signalen.join('; ')}, maar geen mandje, productpagina of bestelknop gevonden.`);
+  for (const m of st.mogelijk || []) console.log(`  ${mogelijkTekst(m)}`);
+  if (beperktTekst(st)) console.log(`  ${beperktTekst(st)}`);
   console.log('\n Nr  Kies  Prio    Testcase');
   cases.forEach((c, i) => {
     const kies = !c.automatiseerbaar ? '[-]' : c.geautomatiseerd ? '[x]' : '[ ]';
@@ -57,28 +60,57 @@ const HULP = `Typ:  nummers om aan of uit te zetten (bv. 2 5 of 3-6)
 
 // De keuzes voor het sitetype. Een webshop krijgt er de doelgroep bij: de regels voor consumenten
 // (verkoopvoorwaarden, herroepingsrecht) gelden niet als de webshop alleen aan bedrijven verkoopt.
+// extra: kan ook een extra type zijn (bv. een bedrijf met een webshop of een blog).
 const KEUZES = [
-  { type: 'webshop', doelgroep: 'consumenten', tekst: 'Webshop (B2C): particulieren kopen online' },
-  { type: 'webshop', doelgroep: 'bedrijven', tekst: 'Webshop (B2B): alleen bedrijven kopen online' },
-  { type: 'reservatie', doelgroep: null, tekst: `${TYPES.reservatie.naam}: ${TYPES.reservatie.uitleg}` },
-  { type: 'offerte', doelgroep: null, tekst: `${TYPES.offerte.naam}: ${TYPES.offerte.uitleg}` },
   { type: 'vitrine', doelgroep: null, tekst: `${TYPES.vitrine.naam}: ${TYPES.vitrine.uitleg} Ook een B2B-site met "request a demo".` },
+  { type: 'webshop', doelgroep: 'consumenten', extra: true, tekst: 'Webshop (B2C): particulieren kopen online' },
+  { type: 'webshop', doelgroep: 'bedrijven', extra: true, tekst: 'Webshop (B2B): alleen bedrijven kopen online' },
+  ...['reservatie', 'offerte', 'inhoud', 'landing', 'portfolio'].map((t) => ({ type: t, doelgroep: null, extra: true, tekst: `${TYPES[t].naam}: ${TYPES[t].uitleg}` })),
+  { type: 'webapp', doelgroep: null, tekst: `${TYPES.webapp.naam}: ${TYPES.webapp.uitleg} Achter de login kijken kan met de portalkeuring.` },
+  { type: 'andere', doelgroep: null, tekst: 'Other: marktplaats, forum, documentatie of iets anders (alleen de algemene controles)' },
 ];
+const ANDERE = ['marktplaats', 'forum', 'documentatie', 'andere'];
+const naamVan = (type, doelgroep) => typeNaam({ type, naam: TYPES[type].naam, doelgroep: type === 'webshop' ? doelgroep || 'consumenten' : null });
 
-// Vraagt de keurder het sitetype te bevestigen of te kiezen. Geeft { type, doelgroep } terug, of null bij Enter (niets gewijzigd).
+// Welke extra types de tool voorstelt bij dit hoofdtype. Koos de keurder een ander hoofdtype dan de tool herkende, dan blijft
+// het herkende type alleen als extra type staan als de tool er zeker van was: anders was het wellicht een vergissing.
+function voorstelOok(stAuto, type) {
+  const uit = (stAuto.ook || []).filter((t) => t !== type);
+  if (stAuto.type !== type && stAuto.zekerheid === 'zeker' && KEUZES.some((k) => k.type === stAuto.type && k.extra) && !uit.includes(stAuto.type)) uit.unshift(stAuto.type);
+  return uit;
+}
+
+// Vraagt de keurder het hoofdtype te bevestigen of te kiezen, en daarna welke types er nog in de site zitten.
+// Geeft { type, doelgroep, ook } terug. Enter houdt telkens wat er staat.
 async function kiesType(stAuto, st) {
-  console.log(`\nWat voor site is dit? De tool herkende: ${stAuto.naam}${stAuto.zekerheid === 'waarschijnlijk' ? ' (waarschijnlijk)' : ''}.`);
+  console.log(`\nWat is het hoofdtype van deze site? De tool herkende: ${stAuto.naam}${stAuto.zekerheid === 'waarschijnlijk' ? ' (waarschijnlijk)' : ''}.`);
   if (stAuto.signalen?.length) console.log(`  Herkend aan: ${stAuto.signalen.slice(0, 3).join('; ')}`);
-  for (const m of stAuto.mogelijk || []) console.log(`  Mogelijk ${TYPES[m.type].naam.toLowerCase()}: ${m.signalen.join('; ')}. Geen mandje, productpagina of bestelknop gevonden.`);
-  console.log(KEUZES.map((k, i) => `  ${i + 1}  ${k.tekst}`).join('\n'));
-  const nu = KEUZES.findIndex((k) => k.type === st.type && (k.type !== 'webshop' || k.doelgroep === (st.doelgroep || 'consumenten')));
-  for (;;) {
-    const a = await vraag(`Keuze (1-${KEUZES.length}, Enter = ${nu + 1}, ${typeNaam({ ...st, doelgroep: st.type === 'webshop' ? st.doelgroep || 'consumenten' : null })}): `);
-    if (a === null || a === '') return { type: KEUZES[nu].type, doelgroep: KEUZES[nu].doelgroep };
-    const k = KEUZES[Number(a) - 1];
-    if (k) return { type: k.type, doelgroep: k.doelgroep };
-    console.log('Onbekende keuze.');
+  for (const m of stAuto.mogelijk || []) console.log(`  ${mogelijkTekst(m)}`);
+  console.log(KEUZES.map((k, i) => ` ${String(i + 1).padStart(2)}  ${k.tekst}`).join('\n'));
+  const nu = KEUZES.findIndex((k) => (k.type === st.type || (k.type === 'andere' && ANDERE.includes(st.type))) && (k.type !== 'webshop' || k.doelgroep === (st.doelgroep || 'consumenten')));
+  let keuze = null;
+  while (!keuze) {
+    const a = await vraag(`Hoofdtype (1-${KEUZES.length}, Enter = ${nu + 1}, ${naamVan(st.type, st.doelgroep)}): `);
+    if (a === null || a === '') keuze = { type: st.type, doelgroep: KEUZES[nu].doelgroep };
+    else if (KEUZES[Number(a) - 1]) { const k = KEUZES[Number(a) - 1]; keuze = { type: k.type, doelgroep: k.doelgroep }; if (k.type === 'andere') keuze.type = await kiesAndere(); } else console.log('Onbekende keuze.');
   }
+  // Extra types: bevestigde keuze van vroeger, of anders het voorstel van de tool.
+  const ook = keuze.type === st.type && st.bevestigd ? st.ook || [] : voorstelOok(stAuto, keuze.type);
+  const nrs = ook.map((t) => KEUZES.findIndex((k) => k.type === t && (t !== 'webshop' || k.doelgroep === (st.doelgroep || 'consumenten'))) + 1).filter(Boolean);
+  for (;;) {
+    const a = await vraag(`Zit er nog iets in? Typ de nummers, bv. 2 voor ook een webshop${ook.length ? `, 0 = niets (Enter = ${nrs.join(' ')}, ${ook.map((t) => naamVan(t, st.doelgroep)).join(', ')})` : ' (Enter = niets)'}: `);
+    const gekozen = a === null || a === '' ? nrs : a.trim() === '0' ? [] : a.trim().split(/[\s,;]+/).map(Number);
+    const ks = gekozen.map((n) => KEUZES[n - 1]);
+    if (ks.some((k) => !k?.extra)) { console.log(`Als extra type kan alleen: ${KEUZES.map((k, i) => (k.extra ? i + 1 : null)).filter(Boolean).join(', ')}.`); continue; }
+    const extra = [...new Set(ks.map((k) => k.type))].filter((t) => t !== keuze.type);
+    const shop = extra.includes('webshop') ? ks.find((k) => k.type === 'webshop') : null;
+    return { type: keuze.type, doelgroep: keuze.type === 'webshop' ? keuze.doelgroep : shop?.doelgroep || null, ook: extra };
+  }
+}
+
+async function kiesAndere() {
+  console.log(ANDERE.map((t, i) => `     ${i + 1}  ${TYPES[t].naam}: ${TYPES[t].uitleg}`).join('\n'));
+  for (;;) { const a = await vraag(`Welk soort? (1-${ANDERE.length}, Enter = ${ANDERE.length}): `); if (a === null || a === '') return 'andere'; if (ANDERE[Number(a) - 1]) return ANDERE[Number(a) - 1]; console.log('Onbekende keuze.'); }
 }
 
 async function eigenCase(origin) {
@@ -111,20 +143,22 @@ async function eigenCase(origin) {
 async function goedkeuren({ origin, stAuto, maak, keuzeFile, interactief = true, herkeuring = false, vraagHergebruik = true }) {
   const keuze = keuzeFile ? laadKeuze(keuzeFile) : null;
   // Wat de keurder eerder over het sitetype besliste (oude keuzebestanden hebben alleen `sitetype`).
-  let stKeuze = { type: keuze?.sitetype || null, doelgroep: keuze?.doelgroep || null, bevestigd: !!keuze?.sitetypeBevestigd };
+  let stKeuze = { type: keuze?.sitetype || null, doelgroep: keuze?.doelgroep || null, ook: Array.isArray(keuze?.ook) ? keuze.ook.filter((t) => TYPES[t]) : null, bevestigd: !!keuze?.sitetypeBevestigd };
   const stVoor = (k) => {
     const t = k.type || stAuto.type;
     const basis = t !== stAuto.type ? { ...stAuto, type: t, naam: TYPES[t].naam, uitleg: TYPES[t].uitleg, ook: (stAuto.ook || []).filter((x) => x !== t), signalen: ['door de keurder gekozen'], mogelijk: [] } : { ...stAuto };
-    return { ...basis, doelgroep: t === 'webshop' ? k.doelgroep || null : null, bevestigd: !!k.bevestigd, zekerheid: k.bevestigd ? 'bevestigd door de keurder' : basis.zekerheid };
+    if (k.ook) basis.ook = k.ook.filter((x) => x !== t);
+    basis.mogelijk = (basis.mogelijk || []).filter((m) => m.type !== t && !basis.ook.includes(m.type));
+    return { ...basis, doelgroep: t === 'webshop' || basis.ook.includes('webshop') ? k.doelgroep || null : null, bevestigd: !!k.bevestigd, zekerheid: k.bevestigd ? 'bevestigd door de keurder' : basis.zekerheid };
   };
   let st = stVoor(stKeuze);
   let cases = pasKeuzeToe(maak(st), keuze);
   const zetType = (k) => {
-    const oudType = st.type;
-    stKeuze = { type: k.type !== stAuto.type ? k.type : null, doelgroep: k.doelgroep, bevestigd: true }; st = stVoor(stKeuze);
-    if (st.type === oudType) return;
+    const oudeTypes = [st.type, ...(st.ook || [])].join();
+    stKeuze = { type: k.type !== stAuto.type ? k.type : null, doelgroep: k.doelgroep, ook: k.ook, bevestigd: true }; st = stVoor(stKeuze);
+    if ([st.type, ...st.ook].join() === oudeTypes) return;
     const oud = new Map(cases.map((c) => [c.sleutel, c.geautomatiseerd])); const eigen = cases.filter((c) => c.bron === 'eigen');
-    cases = maak(st); for (const c of cases) if (oud.has(c.sleutel) && c.type !== 'klantreis') c.geautomatiseerd = oud.get(c.sleutel) && c.automatiseerbaar;
+    cases = maak(st); for (const c of cases) if (oud.has(c.sleutel)) c.geautomatiseerd = oud.get(c.sleutel) && c.automatiseerbaar;
     cases = nummer([...cases, ...eigen]);
   };
 
@@ -160,4 +194,4 @@ async function goedkeuren({ origin, stAuto, maak, keuzeFile, interactief = true,
   return { cases, st };
 }
 
-module.exports = { goedkeuren, pasKeuzeToe, laadKeuze, PRIO, KEUZES };
+module.exports = { kiesType, voorstelOok, goedkeuren, pasKeuzeToe, laadKeuze, PRIO, KEUZES };
