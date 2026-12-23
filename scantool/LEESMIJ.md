@@ -219,12 +219,12 @@ Let op de twee streepjes na `keuring`. Zonder menu is de **veilige versie** de s
 | --- | --- | --- |
 | `--uitgebreid` | de uitgebreide versie (zie de tabel bovenaan) | uit: veilige versie |
 | `--max-paginas 50` | hoogstens zoveel pagina's bekijken | 50 veilig, 100 uitgebreid |
-| `--vertraging 500` | wachttijd tussen pagina's in milliseconden (zachter voor kleine servers) | 1000 veilig, 300 uitgebreid |
+| `--vertraging 2000` | wachttijd tussen pagina's in milliseconden (zachter voor kleine servers) | 1000 veilig, 300 uitgebreid |
 | `--per-sectie 10` | hoogstens zoveel pagina's per sectie, bv. per /product/ | 10 veilig, 25 uitgebreid |
 | `--extern` | ook externe links controleren (alleen uitgebreid) | uit |
 | `--geen-vragen` | niets vragen: het voorstel (of de bewaarde keuze voor die site) gebruiken | uit |
 
-Voorbeeld: `npm run keuring -- https://www.voorbeeld.be --max-paginas 50 --vertraging 500`
+Voorbeeld: `npm run keuring -- https://www.voorbeeld.be --max-paginas 30 --vertraging 2000`
 
 Een keuring duurt meestal 2 tot 10 minuten. De uitkomst staat in `runs/<domein>/<datum-en-uur>/`:
 
@@ -343,7 +343,7 @@ Keuringen van een oudere versie werken als vorige keuring voor een herkeuring. D
 | `node` of `npm` wordt niet herkend | Node.js installeren en een nieuwe terminal openen |
 | `Executable doesn't exist` of iets over een browser | `npx playwright install chromium` opnieuw uitvoeren |
 | PowerShell weigert `npm` ("running scripts is disabled") | eenmalig `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` en bevestigen |
-| De keuring stopt bij een site met een firewall of captcha | `--vertraging 1000` proberen; sommige sites weigeren automatische bezoekers |
+| De keuring stopt bij een site met een firewall of captcha | `--vertraging 2000` proberen; sommige sites weigeren automatische bezoekers |
 | "lekkendatabank niet geladen" in het rapport | stap 3 uitvoeren, of menu keuze 5 |
 | Het menu reageert niet op Ctrl+C | nog eens Ctrl+C, of het venster sluiten; er wordt niets half verstuurd |
 | Sitetype klopt niet | bij het goedkeuren `t` typen en het juiste hoofdtype en de extra types kiezen; de keuze wordt bewaard voor die site |

@@ -2,7 +2,7 @@
 // Menu in de terminal: `npm start` (of dubbelklik op Websitekeuring.cmd in Windows).
 const fs = require('fs'); const path = require('path'); const { spawn, spawnSync } = require('child_process');
 const { vraag, jaNee, pauze, stop } = require('./vraag');
-const { runKeuring, hostDirVan, vorigeRun, ROOT } = require('./keuring');
+const { STANDAARD, runKeuring, hostDirVan, vorigeRun, ROOT } = require('./keuring');
 const { DEFAULT_INDEX } = require('./lekken');
 
 const RUNS = path.join(ROOT, 'runs');
@@ -33,7 +33,7 @@ async function kiesDomein(titel) {
 
 async function opties() {
   const o = {};
-  const d = veilig ? { p: 50, v: 1000, s: 10 } : { p: 100, v: 300, s: 25 };
+  const std = STANDAARD[veilig ? 'veilig' : 'uitgebreid']; const d = { p: std.maxPages, v: std.vertraging, s: std.perSectie };
   if (!(await jaNee(`Standaardinstellingen gebruiken (${d.p} pagina's, ${d.v} ms tussen pagina's)?`, true))) {
     o.maxPages = Number(await vraag(`Hoogstens hoeveel pagina's? [${d.p}] `, String(d.p))) || d.p;
     o.vertraging = Math.max(veilig ? 1000 : 0, Number(await vraag(`Wachttijd tussen pagina's in ms (hoger = zachter voor kleine servers)? [${d.v}] `, String(d.v))) || d.v);

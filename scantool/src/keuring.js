@@ -43,6 +43,20 @@ async function writeReportPdf(runDir, html = 'rapport.html', pdf = 'rapport.pdf'
     footerTemplate: '<div style="width:100%;text-align:center;font-size:8px;color:#8a92a3"><span class="pageNumber"></span> / <span class="totalPages"></span></div>' }); await b.close();
 }
 
+// Hoe zacht de scan loopt als er niets gevraagd is. Eén plek, zodat het menu en de opdrachtregel hetzelfde doen.
+const STANDAARD = { veilig: { maxPages: 50, vertraging: 1000, perSectie: 10 }, uitgebreid: { maxPages: 100, vertraging: 300, perSectie: 25 } };
+
+// De opties van de opdrachtregel. Wat niet (of niet als getal) opgegeven is, blijft weg: dan geldt STANDAARD van de gekozen versie.
+function cliOpties(args) {
+  const getal = (naam) => { const i = args.indexOf(naam); const n = i >= 0 && args[i + 1] !== undefined ? Number(args[i + 1]) : NaN; return Number.isFinite(n) && n >= 0 ? n : undefined; };
+  return { maxPages: getal('--max-paginas'), vertraging: getal('--vertraging'), perSectie: getal('--per-sectie'),
+    extern: args.includes('--extern'), interactief: args.includes('--geen-vragen') ? false : undefined, veilig: !args.includes('--uitgebreid') };
+}
+function scanOpties(o = {}) {
+  const veilig = o.veilig !== false; const std = STANDAARD[veilig ? 'veilig' : 'uitgebreid'];
+  return { maxPages: o.maxPages || std.maxPages, external: veilig ? false : !!o.extern, delayMs: o.vertraging ?? std.vertraging, sectionCap: o.perSectie || std.perSectie, maxLinkChecks: veilig ? 100 : null };
+}
+
 async function runKeuring(url, o = {}) {
   const hostDir = hostDirVan(url);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -54,8 +68,7 @@ async function runKeuring(url, o = {}) {
 
   console.log(`${veilig ? 'VEILIGE VERSIE: leest alleen wat een bezoeker ziet, trage crawl, geen lege formulieren, niets in een mandje.' : 'UITGEBREIDE VERSIE: ook gevoelige adressen, lege formulieren en één product in een mandje.'}`);
   console.log(`1/5 Scan van ${url}`);
-  const result = await scan(url, { maxPages: o.maxPages || (veilig ? 50 : 100), external: veilig ? false : !!o.extern, delayMs: o.vertraging ?? (veilig ? 1000 : 300), sectionCap: o.perSectie || (veilig ? 10 : 25),
-    maxLinkChecks: veilig ? 100 : null,
+  const result = await scan(url, { ...scanOpties(o),
     onFase: (t) => console.log(`   ${t}`), onExterneLink: (l) => console.log(`   [extern] ${l.oordeel}${['ongepast', 'geparkeerd', 'ander-domein'].includes(l.oordeel) ? ' !' : ''} ${l.doel}`),
     onPage: (p, n, q) => console.log(`   [${n}] ${p.status || 'fout'} ${p.loadMs}ms ${p.url}${q ? ` (nog ${q} in wachtrij)` : ''}`) });
   console.log('   Passieve securitycontroles');
@@ -116,14 +129,14 @@ async function runKeuring(url, o = {}) {
   console.log(`Samenvatting zaakvoerder: ${path.join(runDir, 'samenvatting.pdf')}`);
   return { runDir, findings, tests, cases, st };
 }
-module.exports = { writeSummary, writeReportPdf, runKeuring, hostDirVan, vorigeRun, ROOT };
+module.exports = { STANDAARD, cliOpties, scanOpties, writeSummary, writeReportPdf, runKeuring, hostDirVan, vorigeRun, ROOT };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
   const url = args.find((a) => /^https?:\/\//.test(a));
   const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
   if (!url) {
-    if (args.length) { console.error('Gebruik: node src/keuring.js <url> [--uitgebreid] [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]\nOf zonder url voor het menu: npm start'); process.exit(1); }
+    if (args.length) { console.error('Gebruik: node src/keuring.js <url> [--uitgebreid] [--max-paginas 50] [--extern] [--vertraging 1000] [--per-sectie 10] [--geen-vragen]\nOf zonder url voor het menu: npm start'); process.exit(1); }
     require('./menu');
   } else if (args.includes('--portaal')) {
     // --actief: ook de drie actieve controles (leesvragen zonder aanmelding, vreemde herkomst, afmelden). --alleen-kijken: niet vragen.
@@ -134,8 +147,7 @@ if (require.main === module) {
       ...(args.includes('--actief') ? { actief: true } : args.includes('--alleen-kijken') ? { actief: false } : {}), ...(opt('--actief-hosts') ? { actiefHosts: opt('--actief-hosts').split(',').map((x) => x.trim()).filter(Boolean) } : {}) })
       .then(() => { vraag.stop(); }).catch((e) => { console.error(`Er ging iets mis: ${e.message}`); process.exit(1); });
   } else {
-    runKeuring(url, { maxPages: Number(opt('--max-paginas', 100)), extern: args.includes('--extern'), vertraging: Number(opt('--vertraging', 300)), perSectie: Number(opt('--per-sectie', 25)),
-      interactief: args.includes('--geen-vragen') ? false : undefined, veilig: !args.includes('--uitgebreid') })
+    runKeuring(url, cliOpties(args))
       .then(() => { vraag.stop(); }).catch((e) => { console.error(e); process.exit(1); });
   }
 }
