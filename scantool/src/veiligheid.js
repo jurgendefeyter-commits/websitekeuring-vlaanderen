@@ -69,8 +69,19 @@ function magVerzoekPortaal({ method, url, postData = '' }) {
   if (PORTAAL_LEES.test(u.pathname) && !PORTAAL_NOOIT.test(u.pathname)) return { ok: true };
   return { ok: false, reden: 'POST kan iets wijzigen' };
 }
+// Afmelden op het einde van een portalkeuring (alleen als de keurder de actieve controles aanzette): naast lezen mag dan ook
+// het verzoek dat de eigen sessie beëindigt. Al de rest blijft geblokkeerd.
+const AFMELD_PAD = /((log-?out|sign-?out|log-?off|afmelden|uitloggen|end-?session)(\/|$)|(oauth2?|openid-connect|token)\/(revoke|revocation)\/?$)/i;
+function magVerzoekAfmelden(v) {
+  const gewoon = magVerzoekPortaal(v); if (gewoon.ok) return gewoon;
+  let u; try { u = new URL(v.url); } catch { return gewoon; }
+  const m = String(v.method || 'GET').toUpperCase();
+  if (['GET', 'POST', 'DELETE'].includes(m) && AFMELD_PAD.test(u.pathname)) return { ok: true, afmelden: true };
+  if (m === 'DELETE' && /\/(sessions?|sessions?\/(current|me)|token)\/?$/i.test(u.pathname)) return { ok: true, afmelden: true };
+  return gewoon;
+}
 // Menu-item dat de tool zelf mag openen: niets dat afmeldt, iets aanmaakt of wist, belt, meeluistert of een noodmelding opent.
 const PORTAAL_KLIK_NOOIT = /log.?out|sign.?out|log.?off|afmeld|uitlog|d[ée]connexion|abmelden|\bnew\b|nieuw|\badd\b|toevoeg|create|aanmaken|delete|verwijder|remove|wissen|\breset|import|export|download|\bsos\b|emergenc|noodmeld|broadcast|\bsend\b|verzend|verstuur|\bcall\b|bellen|listen|luister|audio|\bstart\b|\bstop\b|\bsave\b|opslaan|\bapply\b|enable|disable/i;
 const magMenuKlik = (t) => !PORTAAL_KLIK_NOOIT.test(String(t || ''));
 
-module.exports = { magVerzoek, magKlikken, magVerzoekPortaal, magMenuKlik, BETAALDIENST };
+module.exports = { magVerzoek, magKlikken, magVerzoekPortaal, magVerzoekAfmelden, magMenuKlik, BETAALDIENST };

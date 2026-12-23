@@ -29,7 +29,7 @@ async function heropmaak(bron, naar) {
     : fs.readdirSync(hostDir).filter((d) => d < path.basename(path.resolve(bron)) && fs.existsSync(path.join(hostDir, d, 'bevindingen.json')) && zelfdePortal(d)).sort().pop() || null;
   fs.mkdirSync(runDir, { recursive: true });
   const r = await rapporteer(scan, { hostDir, runDir, previous: eerder });
-  console.log(`Opnieuw opgemaakt: ${r.findings.length} bevindingen.\nRapport: ${path.join(runDir, 'rapport.pdf')}\nSamenvatting: ${path.join(runDir, 'samenvatting.pdf')}\nTickets: ${path.join(runDir, 'bevindingen.csv')}`);
+  console.log(`Opnieuw opgemaakt: ${r.findings.length} bevindingen.\nRapport: ${path.join(runDir, 'rapport.pdf')}\nSamenvatting: ${path.join(runDir, 'samenvatting.pdf')}\nTickets: ${path.join(runDir, 'bevindingen.csv')}\nEngels: report-en.pdf, summary-en.pdf en findings-en.csv in dezelfde map`);
   return r;
 }
 module.exports = { heropmaak, bijwerken };

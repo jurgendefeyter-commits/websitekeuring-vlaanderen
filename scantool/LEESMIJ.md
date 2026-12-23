@@ -233,7 +233,32 @@ Kies bij het opstarten **3**, of typ `npm run portaal -- https://dev.voorbeeld.b
 3. De tool toont de schermen die ze in het menu vond. Mist er een, open het in het venster en typ `+`. Typ nummers om schermen weg te laten. Enter start.
 4. De tool opent elk scherm, noteert fouten, mislukte gegevensverzoeken en laadtijd, en doet de gewone securitycontroles. Ze kijkt ook of de schermen zonder aanmelding dicht zijn. Klik intussen niet in het venster.
 5. Daarna wisselt de tool nog eens tussen de schermen zonder te herladen, zoals een gebruiker dat doet, en meet ze hoe lang dat duurt. Een scherm dat na herladen trager is dan 3 seconden, opent ze nog twee keer; de middelste van de drie metingen telt.
-6. Rapport, samenvatting en ticketlijst staan in `runs/<adres>_portaal/`.
+6. Op elk scherm opent de tool ook de tabbladen (hoogstens vijf) en de eerste rij van een tabel. Alleen openen: opslaan blijft geblokkeerd.
+7. Op elk scherm draait een toegankelijkheidstoets (axe-core, WCAG 2.2 niveau A en AA). Op de eerste drie schermen loopt de tool ook met de Tab-toets langs de elementen om te zien of de focus zichtbaar is.
+8. Daarna bootst de tool een storing na, alleen in het browservenster: eerst krijgt elke gegevensvraag een antwoord 503, dan valt het netwerk weg en sluit de live verbinding. Ze kijkt of de portal een waarschuwing toont en of de live verbinding vanzelf terugkomt. De server merkt daar niets van.
+9. Op het einde vraagt de tool of ze de drie actieve controles mag doen (zie verder). Het antwoord is standaard nee.
+10. Rapport, samenvatting en ticketlijst staan in `runs/<adres>_portaal/`, in het Nederlands en in het Engels.
+
+**Diepere controles.** Naast de schermen leest de tool:
+
+- hoe lang een aanmeldtoken en de sessiecookies geldig blijven, en welke aanmeldmethodes in het token staan. Ze leest alleen namen en vervaltijden, nooit de waarde van een token;
+- of een wachtwoord, pincode of sleutel volledig in een API-antwoord staat. Alleen de veldnaam komt in het rapport, nooit de waarde;
+- welke software en versies de portal toont (bijvoorbeeld Angular of Jetty), en of daar bekende lekken voor zijn. Daarvoor stuurt de tool alleen de naam en het versienummer van de software naar de openbare databank OSV.dev, niets over de portal. Is OSV.dev niet bereikbaar, dan staat dat bij "Niet gecontroleerd";
+- of de portal kaarten ophaalt bij een GeoServer. De versie is van buitenaf niet te lezen: het rapport vraagt het team om ze te bevestigen. Er wordt niets uitgeprobeerd.
+
+Het technische rapport heeft hiervoor een eigen deel, "Diepere controles".
+
+**Actieve controles (alleen als je ja zegt).** Dit zijn de enige controles waarbij de tool een vraag stuurt die de portal zelf niet zou sturen. Het blijven gewone leesvragen (GET):
+
+- *API's zonder aanmelding*: de leesadressen die de portal zelf opvroeg, elk één keer zonder sessie, één per seconde en hoogstens 60. Alleen de statuscode en de veldnamen worden bewaard. Remt de server af of antwoordt hij drie keer na elkaar niet, dan stopt de tool.
+- *Herkomst (CORS)*: één leesvraag per dienst met een vreemde herkomst, om te zien of de API elke website toelaat.
+- *Afmelden*: helemaal op het einde klikt de tool op afmelden en herhaalt ze één leesvraag met de oude sessie. Die sessie zit alleen in het geheugen en verdwijnt met het venster. Vindt de tool geen afmeldknop, dan vraagt ze je om zelf af te melden.
+
+De tool doet dit alleen op het adres van de portal zelf. Voor elke andere dienst die de portal gebruikt (bijvoorbeeld een kaartserver) vraagt ze eerst: "Is dit een testomgeving waarvoor je toestemming hebt?". Zeg nee als je het niet zeker weet. Verwittig het team van de portal vooraf: een firewall kan op de vragen zonder aanmelding reageren. Vindt de tool zo gegevens zonder aanmelding, dan is dat dezelfde dag te melden.
+
+Zonder menu: `--actief` zet de actieve controles aan, `--alleen-kijken` slaat de vraag over, en `--actief-hosts host1,host2` noemt de andere diensten die een bevestigde testomgeving zijn.
+
+**Engelse rapporten.** Naast `rapport.pdf`, `samenvatting.pdf` en `bevindingen.csv` maakt de tool dezelfde bestanden in het Engels: `report-en.pdf`, `summary-en.pdf` en `findings-en.csv` (en de html-versies). Inhoud, score en ticketnummers zijn dezelfde. Namen van schermen en foutmeldingen komen uit de portal zelf en blijven zoals ze zijn. De vertalingen staan in `src/engels.js`. Komt er in de tool een nieuwe tekst bij zonder vertaling, dan blijft die Nederlands in het Engelse rapport en meldt de tool in de terminal hoeveel teksten het zijn.
 
 **Tickets.** Elke bevinding is een ticket met een vast nummer (PK-001, PK-002 ...), de dienst waar het thuishoort, stappen om het na te bootsen, wat verwacht is en "klaar wanneer". Een ticket houdt zijn nummer bij elke herkeuring; de nummers staan in `runs/<adres>_portaal/tickets.json`. De ticketlijst `bevindingen.csv` kan het team in zijn eigen systeem importeren. Het rapport vermeldt ook welke versie van de portal gekeurd is, als de portal die zelf publiceert.
 
@@ -248,9 +273,9 @@ Kies bij het opstarten **3**, of typ `npm run portaal -- https://dev.voorbeeld.b
 
 **Dekkingstabel.** Het technische rapport toont per hoofdstuk van OWASP ASVS 5.0 wat de keuring wel en niet bekeek. Zo is duidelijk wat "geen bevindingen" betekent.
 
-**Opnieuw opmaken.** Is de tool verbeterd en wil je het rapport van een vorige portalkeuring in de nieuwe opmaak, zonder opnieuw aan te melden? Typ `npm run heropmaak -- <map van die keuring>`. De nieuwe bestanden komen in een map ernaast met `-heropmaak` in de naam. Wat de oude scan niet bewaarde, zoals de plaats van een fout in de code of de tijd bij wisselen, kan dan niet verschijnen.
+**Opnieuw opmaken.** Is de tool verbeterd en wil je het rapport van een vorige portalkeuring in de nieuwe opmaak, of ook in het Engels, zonder opnieuw aan te melden? Typ `npm run heropmaak -- <map van die keuring>`. De nieuwe bestanden komen in een map ernaast met `-heropmaak` in de naam, in beide talen. Wat de oude scan niet bewaarde, zoals de plaats van een fout in de code of de tijd bij wisselen, kan dan niet verschijnen.
 
-Na het aanmelden blokkeert de tool opslaan, wijzigen, verwijderen en afmelden. Alleen herkenbare leesverzoeken (zoeken, sessie verlengen) mogen nog. Berichten over een live verbinding (WebSocket) kan ze niet blokkeren: klik daarom tijdens de keuring zelf niets aan dat iets verstuurt, zoals een noodmelding.
+Na het aanmelden blokkeert de tool opslaan, wijzigen, verwijderen en afmelden. Alleen herkenbare leesverzoeken (zoeken, sessie verlengen) mogen nog. Afmelden mag alleen in de laatste stap van de actieve controles, en dan gaat alleen het afmelden zelf door. Wanneer de tool een tabblad of een rij opent, houdt ze ook berichten over de live verbinding (WebSocket) tegen die iets zouden versturen. Terwijl je zelf in het venster klikt, doet ze dat niet: klik daarom tijdens de keuring zelf niets aan dat iets verstuurt, zoals een noodmelding.
 
 Namen, e-mailadressen, nummers en waarden komen niet in het rapport of de bestanden, en er worden geen schermafbeeldingen gemaakt. Lees het rapport toch na voor je het doorstuurt: menunamen en foutmeldingen komen uit de portal zelf.
 
@@ -285,7 +310,7 @@ Vergeet die instelling niet weg te halen voor een echte keuring (nieuwe terminal
 
 ## 6. Bijwerken naar een nieuwe versie
 
-Pak de nieuwe ZIP uit over de oude map, of naast de oude. Wil je de herkeuringen behouden, kopieer dan de map `runs/` en `data/` naar de nieuwe map. Voer daarna opnieuw `npm install` uit.
+Pak de nieuwe ZIP uit over de oude map, of naast de oude. Wil je de herkeuringen behouden, kopieer dan de map `runs/` en `data/` naar de nieuwe map. Voer daarna opnieuw `npm install` uit. Dat is bij deze versie echt nodig: de toegankelijkheidstoets van de portalkeuring gebruikt een nieuw onderdeel (axe-core).
 
 Keuringen van een oudere versie werken als vorige keuring voor een herkeuring. De keuze van testcases bestaat pas vanaf deze versie: bij de eerste herkeuring met deze versie krijg je dus het nieuwe voorstel, met klantreizen.
 

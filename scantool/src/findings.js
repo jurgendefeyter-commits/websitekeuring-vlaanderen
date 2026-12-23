@@ -1,5 +1,6 @@
 // Zet scan- en testresultaten om in bevindingen met een vaste sleutel,
 // zodat een herkeuring kan tonen wat hersteld, open of nieuw is.
+const { L, W, G, V } = require('./taal');
 const path = require('path');
 const wettelijk = require('./wettelijk');
 const { hoofddomein } = require('./externelinks');
@@ -30,9 +31,9 @@ function cspZwak(beleid) {
   const uit = [];
   for (const deel of String(beleid || '').split(';')) {
     const [naam, ...bronnen] = deel.trim().split(/\s+/); if (!naam || !bronnen.length) continue;
-    if (bronnen.some((b) => /^(https?:|\*)$/i.test(b)) && /^(default|script|connect|img|frame|object|style|font|media|worker)-src$/i.test(naam)) uit.push(`${naam} laat elk ${bronnen.includes('*') ? 'adres' : 'https-adres'} toe`);
-    if (bronnen.includes("'unsafe-inline'") && /^(default|script|style)-src$/i.test(naam)) uit.push(`${naam} staat 'unsafe-inline' toe`);
-    if (bronnen.includes("'unsafe-eval'") && /^(default|script)-src$/i.test(naam)) uit.push(`${naam} staat 'unsafe-eval' toe`);
+    if (bronnen.some((b) => /^(https?:|\*)$/i.test(b)) && /^(default|script|connect|img|frame|object|style|font|media|worker)-src$/i.test(naam)) uit.push(L`${naam} laat elk ${bronnen.includes('*') ? 'adres' : 'https-adres'} toe`);
+    if (bronnen.includes("'unsafe-inline'") && /^(default|script|style)-src$/i.test(naam)) uit.push(L`${naam} staat 'unsafe-inline' toe`);
+    if (bronnen.includes("'unsafe-eval'") && /^(default|script)-src$/i.test(naam)) uit.push(L`${naam} staat 'unsafe-eval' toe`);
   }
   return uit;
 }
@@ -72,10 +73,10 @@ function buildFindings(scan, cases, tests, runDir) {
     const pg = rel(p.url, o);
     if (isTask(p.url) || isAdmin(p.url)) continue;
     if (!p.status || p.status >= 500) add({ key: `pagina-fout|${pg}`, prioriteit: 'hoog', categorie: 'Pagina',
-      klant: `De pagina ${pg} geeft een foutmelding in plaats van inhoud.`, pagina: pg, webbouwer: `HTTP ${p.status || 'geen antwoord'}${p.error ? ' · ' + p.error : ''}` });
+      klant: L`De pagina ${pg} geeft een foutmelding in plaats van inhoud.`, pagina: pg, webbouwer: `HTTP ${p.status || L`geen antwoord`}${p.error ? ' · ' + p.error : ''}` });
     const jsErr = [...new Set([...p.pageErrors, ...p.consoleErrors.filter((m) => !/Failed to load resource/.test(m))])];
     if (jsErr.length) add({ key: `script|${pg}`, prioriteit: 'middel', categorie: 'Browserfout',
-      klant: `Op ${pg} loopt een script vast. Een onderdeel van de pagina werkt mogelijk niet.`, pagina: pg, webbouwer: jsErr.slice(0, 3).join(' | ') });
+      klant: L`Op ${pg} loopt een script vast. Een onderdeel van de pagina werkt mogelijk niet.`, pagina: pg, webbouwer: jsErr.slice(0, 3).join(' | ') });
 
     if (!p.status || p.status >= 400) continue; // bestanden van een foutpagina tellen niet apart
     for (const r of p.failedResources) {
@@ -87,7 +88,7 @@ function buildFindings(scan, cases, tests, runDir) {
       if (!m.has(u)) m.set(u, { status: r.status || r.error, pages: new Set() }); m.get(u).pages.add(pg);
     }
     if (p.mixedContent.length) add({ key: `mixed|${pg}`, prioriteit: 'middel', categorie: 'Beveiliging',
-      klant: `Op ${pg} wordt inhoud via een onbeveiligde verbinding geladen; browsers kunnen dit blokkeren.`, pagina: pg, webbouwer: p.mixedContent.slice(0, 3).join(', ') });
+      klant: L`Op ${pg} wordt inhoud via een onbeveiligde verbinding geladen; browsers kunnen dit blokkeren.`, pagina: pg, webbouwer: p.mixedContent.slice(0, 3).join(', ') });
   }
 
   const slow = scan.pages.filter((p) => p.loadMs > 3000 && p.status && p.status < 400 && !isTask(p.url));
@@ -101,9 +102,9 @@ function buildFindings(scan, cases, tests, runDir) {
   const KIND = { afbeelding: ['Afbeelding', 'afbeelding', 'afbeeldingen'], script: ['Bestand', 'script', 'scripts'], stylesheet: ['Bestand', 'opmaakbestand', 'opmaakbestanden'], font: ['Bestand', 'lettertype', 'lettertypes'] };
   for (const [kind, m] of missing) {
     const [cat, one, many] = KIND[kind]; const pages = new Set([...m.values()].flatMap((x) => [...x.pages]));
-    const list = [...m].slice(0, 6).map(([u, x]) => `${u} (HTTP ${x.status})`).join(', ') + (m.size > 6 ? ` en ${m.size - 6} meer` : '');
-    add({ key: `ontbreekt|${kind}`, prioriteit: 'middel', categorie: cat, pagina: pages.size === 1 ? [...pages][0] : `${pages.size} pagina's`,
-      klant: m.size === 1 ? `Een ${one} ontbreekt op ${pages.size === 1 ? [...pages][0] : pages.size + " pagina's"}.` : `${m.size} ${many} ontbreken, op ${pages.size} pagina's.${kind === 'afbeelding' ? '' : ' De opmaak of werking kan daardoor afwijken.'}`,
+    const list = [...m].slice(0, 6).map(([u, x]) => `${u} (HTTP ${x.status})`).join(', ') + (m.size > 6 ? L` en ${m.size - 6} meer` : '');
+    add({ key: `ontbreekt|${kind}`, prioriteit: 'middel', categorie: cat, pagina: pages.size === 1 ? [...pages][0] : L`${pages.size} pagina's`,
+      klant: m.size === 1 ? L`Een ${one} ontbreekt op ${pages.size === 1 ? [...pages][0] : pages.size + L` pagina's`}.` : L`${m.size} ${many} ontbreken, op ${pages.size} pagina's.${kind === 'afbeelding' ? '' : L` De opmaak of werking kan daardoor afwijken.`}`,
       webbouwer: list, aantal: m.size });
   }
   for (const l of scan.linkChecks) {
@@ -165,7 +166,7 @@ function buildFindings(scan, cases, tests, runDir) {
   const copies = scan.pages.filter((p) => p.status < 400 && /(^|\/)(kopie-van|copy-of|copie-de|test|draft|concept)[-/]?/i.test(new URL(p.url).pathname));
   if (copies.length) add({ key: 'kopiepaginas', prioriteit: 'laag', categorie: 'Vindbaarheid', pagina: `${copies.length} pagina's`, aantal: copies.length,
     klant: `Er staan ${copies.length} kopie- of testpagina's publiek online. Bezoekers en zoekmachines kunnen die vinden.`, webbouwer: copies.map((p) => rel(p.url, o)).join(', ') });
-  for (const m of scan.security?.meldingen || []) add({ key: m.key, prioriteit: m.ernst, categorie: 'Beveiliging', pagina: '/', titel: m.titel, klant: m.klant, webbouwer: m.tech, wie: m.wie, zekerheid: m.zekerheid || 'vastgesteld', ...(m.dringend ? { dringend: true } : {}) });
+  for (const m of scan.security?.meldingen || []) add({ key: m.key, prioriteit: m.ernst, categorie: 'Beveiliging', pagina: '/', titel: V(m.titel), klant: V(m.klant), webbouwer: V(m.tech), wie: m.wie, zekerheid: m.zekerheid || 'vastgesteld', ...(m.dringend ? { dringend: true } : {}) });
   for (const n of scan.security?.nietGecontroleerd || []) unchecked.add(n);
   if (scan.nietGecontroleerdeLinks) unchecked.add(`${scan.nietGecontroleerdeLinks} links naar niet bezochte pagina's: niet gecontroleerd in de veilige versie (minder verzoeken)`);
   if (scan.modus === 'veilig') unchecked.add('lege formulieren indienen en een product in het winkelmandje leggen: niet gedaan in de veilige versie');
@@ -181,19 +182,19 @@ function buildFindings(scan, cases, tests, runDir) {
       const beleid = h['content-security-policy-report-only']; const meldadres = /(^|;)\s*report-(to|uri)\s/i.test(beleid);
       const zwak = cspZwak(beleid);
       add({ key: 'header|csp-report-only', prioriteit: 'middel', categorie: 'Beveiliging', meldadres,
-        klant: meldadres ? 'De Content-Security-Policy staat in "report-only": overtredingen worden wel gemeld, maar niet geblokkeerd. De extra beschermingslaag is dus nog niet actief.'
-          : 'De Content-Security-Policy staat in "report-only" en heeft geen meldadres: overtredingen worden niet geblokkeerd en ook nergens verzameld. De extra beschermingslaag is dus niet actief.',
-        pagina: '/', webbouwer: `Alleen Content-Security-Policy-Report-Only aanwezig op ${o}/, geen afdwingende Content-Security-Policy. ${meldadres ? 'Na controle van de gemelde overtredingen de policy afdwingend instellen.' : 'De policy heeft geen report-to of report-uri: zonder meldadres heeft de header geen effect. Een meldadres toevoegen of de policy in een testomgeving nakijken, en ze daarna afdwingend instellen.'}${zwak.length ? ` Brede toelatingen in de policy: ${zwak.join('; ')}.` : ''}` });
+        klant: meldadres ? L`De Content-Security-Policy staat in "report-only": overtredingen worden wel gemeld, maar niet geblokkeerd. De extra beschermingslaag is dus nog niet actief.`
+          : L`De Content-Security-Policy staat in "report-only" en heeft geen meldadres: overtredingen worden niet geblokkeerd en ook nergens verzameld. De extra beschermingslaag is dus niet actief.`,
+        pagina: '/', webbouwer: L`Alleen Content-Security-Policy-Report-Only aanwezig op ${o}/, geen afdwingende Content-Security-Policy. ${meldadres ? L`Na controle van de gemelde overtredingen de policy afdwingend instellen.` : L`De policy heeft geen report-to of report-uri: zonder meldadres heeft de header geen effect. Een meldadres toevoegen of de policy in een testomgeving nakijken, en ze daarna afdwingend instellen.`}${zwak.length ? L` Brede toelatingen in de policy: ${zwak.join('; ')}.` : ''}` });
       continue;
     }
     if (!h[k]) add({ key: `header|${k}`, prioriteit: 'te beoordelen', categorie: 'Beveiliging',
-      klant: `Een aanbevolen beveiligingsinstelling (${name}) ontbreekt. Dit is geen lek, wel een extra beschermingslaag.`, pagina: '/', webbouwer: `Response-header ${name} niet aanwezig op ${o}/` });
+      klant: L`Een aanbevolen beveiligingsinstelling (${name}) ontbreekt. Dit is geen lek, wel een extra beschermingslaag.`, pagina: '/', webbouwer: L`Response-header ${name} niet aanwezig op ${o}/` });
   }
   if (!scan.cert?.viaProxy && scan.cert?.daysLeft !== undefined && scan.cert.daysLeft < 30) add({ key: `cert|${scan.cert.host}`, prioriteit: scan.cert.daysLeft < 14 ? 'hoog' : 'te beoordelen', categorie: 'Certificaat',
-    klant: `Het websitecertificaat vervalt over ${scan.cert.daysLeft} dagen.`, pagina: '/', webbouwer: `${scan.cert.host}, geldig tot ${scan.cert.validTo}, uitgever ${scan.cert.issuer}` });
-  if (scan.cert?.viaProxy) { /* niet betrouwbaar te meten achter een proxy */ } else if (scan.cert?.error) add({ key: `cert|${new URL(o).hostname}`, prioriteit: 'hoog', categorie: 'Certificaat', klant: 'Het websitecertificaat kon niet gecontroleerd worden.', pagina: '/', webbouwer: scan.cert.error });
+    klant: L`Het websitecertificaat vervalt over ${scan.cert.daysLeft} dagen.`, pagina: '/', webbouwer: L`${scan.cert.host}, geldig tot ${scan.cert.validTo}, uitgever ${scan.cert.issuer}` });
+  if (scan.cert?.viaProxy) { /* niet betrouwbaar te meten achter een proxy */ } else if (scan.cert?.error) add({ key: `cert|${new URL(o).hostname}`, prioriteit: 'hoog', categorie: 'Certificaat', klant: L`Het websitecertificaat kon niet gecontroleerd worden.`, pagina: '/', webbouwer: scan.cert.error });
   if (scan.httpsRedirect && !scan.httpsRedirect.ok) add({ key: 'https-redirect', prioriteit: 'middel', categorie: 'Beveiliging',
-    klant: 'Wie het adres zonder https intypt, wordt niet automatisch naar de beveiligde versie gestuurd.', pagina: '/', webbouwer: JSON.stringify(scan.httpsRedirect) });
+    klant: L`Wie het adres zonder https intypt, wordt niet automatisch naar de beveiligde versie gestuurd.`, pagina: '/', webbouwer: JSON.stringify(scan.httpsRedirect) });
 
   if (scan.sitemaps && !scan.sitemaps.some((x) => x.ok)) {
     const listed = scan.sitemaps.find((x) => x.listedInRobots);
@@ -204,7 +205,7 @@ function buildFindings(scan, cases, tests, runDir) {
   for (const t of tests.filter((t) => t.status !== 'passed' && t.status !== 'skipped')) {
     const c = cases.find((c) => c.id === t.id) || {};
     add({ key: `test|${c.sleutel || `${c.type}|${rel(c.pagina, o)}`}`, prioriteit: c.prioriteit === 'hoog' ? 'hoog' : c.type === 'portaal' ? c.prioriteit : 'middel', categorie: 'Klantproces',
-      klant: c.impact || (c.type === 'klantreis' ? IMPACT_REIS[c.reis] : IMPACT[c.type]) || `Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
+      klant: c.impact || (c.type === 'klantreis' ? IMPACT_REIS[c.reis] : IMPACT[c.type]) || L`Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
       screenshot: t.screenshot ? path.relative(runDir, t.screenshot) : null });
   }
   // Privacy en wettelijke vermeldingen (cookietoestemming, privacyverklaring, ondernemingsnummer, webshopregels, toegankelijkheid).

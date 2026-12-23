@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Gebruik: node src/keuring.js <url> [--uitgebreid] [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]
-//        node src/keuring.js <url> --portaal   (webapp achter een login; je meldt je zelf aan, zie portaal.js)
+//        node src/keuring.js <url> --portaal [--actief | --alleen-kijken] [--actief-hosts host1,host2]   (webapp achter een login; je meldt je zelf aan, zie portaal.js)
 // Standaard de veilige versie; --uitgebreid voor de volledige keuring.
 // Doet scan -> sitetype en testcases -> goedkeuren -> Playwright-tests -> rapport, en vergelijkt met de vorige keuring.
 // Zonder url (of via `npm start`) opent het menu.
@@ -14,29 +14,29 @@ const ROOT = path.resolve(__dirname, '..');
 const hostDirVan = (url, portaal = false) => path.join(ROOT, 'runs', new URL(url).host.replace(/[:]/g, '_') + (portaal ? '_portaal' : ''));
 const vorigeRun = (hostDir, behalve) => (fs.existsSync(hostDir) ? fs.readdirSync(hostDir).filter((d) => d !== behalve && fs.existsSync(path.join(hostDir, d, 'bevindingen.json'))).sort().pop() : null);
 
-async function writeSummary(runDir, data) {
+async function writeSummary(runDir, data, naam = { html: 'samenvatting.html', pdf: 'samenvatting.pdf', scores: 'scores.json' }) {
   const { chromium } = require('playwright'); const b = await chromium.launch();
   const p = await b.newPage();
   // De samenvatting moet op één A4 passen. Past ze niet, dan komen er minder punten apart in de tabel
   // (de rest staat samen op de laatste regel en volledig in het technische rapport).
   for (let max = 5; max >= 2; max--) {
     const { html, scores } = renderSummary({ ...data, maxActies: max });
-    fs.writeFileSync(path.join(runDir, 'samenvatting.html'), html);
-    fs.writeFileSync(path.join(runDir, 'scores.json'), JSON.stringify(scores, null, 2));
-    await p.goto(pathToFileURL(path.resolve(runDir, 'samenvatting.html')).href);
+    fs.writeFileSync(path.join(runDir, naam.html), html);
+    if (naam.scores) fs.writeFileSync(path.join(runDir, naam.scores), JSON.stringify(scores, null, 2));
+    await p.goto(pathToFileURL(path.resolve(runDir, naam.html)).href);
     const teVeel = await p.evaluate(() => { const pg = document.querySelector('.page'); return pg.scrollHeight - pg.clientHeight; });
     if (teVeel <= 0) break;
   }
-  await p.pdf({ path: path.join(runDir, 'samenvatting.pdf'), format: 'A4', printBackground: true, pageRanges: '1', displayHeaderFooter: false }); await b.close();
+  await p.pdf({ path: path.join(runDir, naam.pdf), format: 'A4', printBackground: true, pageRanges: '1', displayHeaderFooter: false }); await b.close();
 }
 
 // Technisch rapport als PDF. Zo hoeft niemand het via de browser af te drukken: die zet anders
 // het lokale bestandspad (met de gebruikersnaam) en de datum in de kop- en voettekst.
-async function writeReportPdf(runDir) {
+async function writeReportPdf(runDir, html = 'rapport.html', pdf = 'rapport.pdf') {
   const { chromium } = require('playwright'); const b = await chromium.launch();
-  const p = await b.newPage(); await p.goto(pathToFileURL(path.resolve(runDir, 'rapport.html')).href);
+  const p = await b.newPage(); await p.goto(pathToFileURL(path.resolve(runDir, html)).href);
   await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
-  await p.pdf({ path: path.join(runDir, 'rapport.pdf'), format: 'A4', printBackground: true, displayHeaderFooter: false, preferCSSPageSize: true }); await b.close();
+  await p.pdf({ path: path.join(runDir, pdf), format: 'A4', printBackground: true, displayHeaderFooter: false, preferCSSPageSize: true }); await b.close();
 }
 
 async function runKeuring(url, o = {}) {
@@ -114,7 +114,10 @@ if (require.main === module) {
     if (args.length) { console.error('Gebruik: node src/keuring.js <url> [--uitgebreid] [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]\nOf zonder url voor het menu: npm start'); process.exit(1); }
     require('./menu');
   } else if (args.includes('--portaal')) {
-    require('./portaal').runPortaal(url, { maxPages: Number(opt('--max-paginas', 50)), vertraging: Math.max(500, Number(opt('--vertraging', 1000))) })
+    // --actief: ook de drie actieve controles (leesvragen zonder aanmelding, vreemde herkomst, afmelden). --alleen-kijken: niet vragen.
+    // --actief-hosts a,b: andere hosts dan die van de portal waarop de actieve controles mogen (bevestigde testomgevingen).
+    require('./portaal').runPortaal(url, { maxPages: Number(opt('--max-paginas', 50)), vertraging: Math.max(500, Number(opt('--vertraging', 1000))),
+      ...(args.includes('--actief') ? { actief: true } : args.includes('--alleen-kijken') ? { actief: false } : {}), ...(opt('--actief-hosts') ? { actiefHosts: opt('--actief-hosts').split(',').map((x) => x.trim()).filter(Boolean) } : {}) })
       .then(() => { vraag.stop(); }).catch((e) => { console.error(`Er ging iets mis: ${e.message}`); process.exit(1); });
   } else {
     runKeuring(url, { maxPages: Number(opt('--max-paginas', 100)), extern: args.includes('--extern'), vertraging: Number(opt('--vertraging', 300)), perSectie: Number(opt('--per-sectie', 25)),

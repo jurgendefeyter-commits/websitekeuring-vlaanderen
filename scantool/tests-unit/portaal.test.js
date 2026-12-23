@@ -27,24 +27,42 @@ test('adressen en teksten zonder persoonsgegevens', () => {
   assert.ok(!/jan@|470|eyJ|geheim/.test(schoon('jan@x.be 0470 12 34 56 eyJabc.def.ghi https://x.be/?t=geheim')));
 });
 
-const run = async (extra, poort, vooraf = null) => {
+const run = async (extra, poort, vooraf = null, opties = {}) => {
   const srv = spawn(process.execPath, [path.join(__dirname, '../testsite/portaal.js'), ...extra], { env: { ...process.env, PORT: poort }, stdio: 'ignore' });
   const url = `http://localhost:${poort}/app/map`; const hostDir = path.join(__dirname, `../runs/localhost_${poort}_portaal`);
   try {
     if (vooraf) { fs.mkdirSync(hostDir, { recursive: true }); vooraf(hostDir); }
     await new Promise((r) => setTimeout(r, 800));
-    const r = await runPortaal(url, { headless: true, interactief: false, vertraging: 0, aanmelden: async (p) => {
+    // osv: false = de databank van bekende lekken niet bevragen (tests met de nagemaakte databank geven zelf een adres mee).
+    const r = await runPortaal(url, { headless: true, interactief: false, vertraging: 0, osv: false, actiefTempo: 0, ...(typeof opties === 'function' ? opties(url) : opties), aanmelden: async (p) => {
       await p.fill('[name=g]', 'test'); await p.fill('[name=w]', 'test-portaal'); await p.click('form button'); await p.waitForSelector('nav'); } });
     r.wijzigingen = await (await fetch(`http://localhost:${poort}/test/wijzigingen`)).json();
     r.csv = fs.readFileSync(path.join(r.runDir, 'bevindingen.csv'), 'utf8'); r.rapport = fs.readFileSync(path.join(r.runDir, 'rapport.html'), 'utf8'); r.samenvatting = fs.readFileSync(path.join(r.runDir, 'samenvatting.html'), 'utf8');
+    const lees = (f) => fs.readFileSync(path.join(r.runDir, f), 'utf8');
+    r.en = { rapport: lees('report-en.html'), samenvatting: lees('summary-en.html'), csv: lees('findings-en.csv'), pdf: fs.existsSync(path.join(r.runDir, 'report-en.pdf')) && fs.existsSync(path.join(r.runDir, 'summary-en.pdf')) };
     return r;
   } finally { srv.kill(); if (!process.env.BEWAAR_RUNS) fs.rmSync(path.join(__dirname, `../runs/localhost_${poort}_portaal`), { recursive: true, force: true }); }
 };
 const inhoud = (r) => JSON.stringify([r.scan, r.findings, r.tests]);
+const hoofd = (r) => r.scan.pages.filter((p) => !p.sub); // zonder tabbladen en detailschermen
+// Engels rapport: wat er na het weglaten van namen en adressen uit de portal zelf nog aan Nederlandse woorden staat.
+const NL_WOORD = new Set('het niet geen voor naar wordt worden zijn deze ook bij nog zonder dat alleen elke elk kunnen moet werd werden heeft hebben scherm schermen keuring herkeuring gegevens aanmelden afmelden aanmelding bevinding bevindingen gecontroleerd beoordelen een met van uit aan als maar wel door om onder kan de niets gemeten toont gevonden leesvraag gegevensvraag herkomst sessie antwoord bekeken meting gebruiker gebruikers tabblad tabbladen rij versie lek lekken wachtwoord sleutel veld velden knop knoppen hersteld opnieuw tijdens omdat waar wat wie hoe welke tot na vanaf binnen buiten op of en is te er die'.split(' '));
+const EN_OOK = new Set('of is die door wel als tot na van en te er de aan om'.split(' ')); // bestaan ook in het Engels of in namen: tellen alleen mee naast een ander Nederlands woord
+function nederlandsIn(html, r) {
+  let t = html.replace(/<style>[\s\S]*?<\/style>/g, ' ').replace(/src="data:[^"]*"/g, ' ').replace(/<[^>]+>/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  // Wat de portal zelf aanlevert, is geen tekst van de tool: namen van schermen en menu-items, adressen, sleutels van bevindingen.
+  const eigen = [...r.scan.pages.flatMap((p) => [p.naam, p.ouder, p.title]), ...(r.scan.portaal.nietGeopend || [])].filter(Boolean).flatMap((n) => n.split(' › ')).sort((a, b) => b.length - a.length);
+  for (const n of eigen) t = t.split(n).join(' ');
+  for (const e of r.scan.pages.flatMap((p) => p.pageErrors || [])) t = t.split(e.split(' at ')[0]).join(' '); // de tekst van een scriptfout komt uit de portal
+  t = t.replace(/"[a-z0-9]+\|[^"\n]*"/g, ' ').replace(/[\w.-]*\/[\w\-/:?=&.#]+/g, ' ').replace(/"[^"\n]{0,40}"/g, ' ').replace(/Websitekeuring/g, ' ').replace(/ at \S+ \( *\)( ← (async )?\S+ \( *\))*/g, ' ');
+  const uit = [];
+  for (const z of t.split(/\n|(?<=[.:;!?])\s+|\s\|\s/)) { const w = (z.toLowerCase().match(/[a-zà-ÿ]+/g) || []).filter((x) => NL_WOORD.has(x)); if (w.some((x) => !EN_OOK.has(x))) uit.push(`[${w.join(' ')}] ${z.trim().slice(0, 140)}`); }
+  return uit;
+}
 test('testportal met fouten: fouten gevonden, niets gewijzigd, geen namen bewaard', { timeout: 180000 }, async () => {
-  const r = await run([], 4391); const k = r.findings.map((f) => f.key);
+  const r = await run([], 4391, null, (url) => ({ actief: true, osv: true, osvUrl: new URL('/test/osv', url).href })); const k = r.findings.map((f) => f.key);
   assert.deepStrictEqual(r.wijzigingen, []);
-  assert.strictEqual(r.scan.pages.length, 5, 'ook het scherm achter een menuknop zonder link');
+  assert.strictEqual(hoofd(r).length, 5, 'ook het scherm achter een menuknop zonder link');
   for (const x of ['portaal|api-server', 'sec|cookies', 'test|portaal|zonder-aanmelden', 'test|portaal|smal-scherm', 'portaal|namen', 'portaal|taal', 'script|/app/buildings']) assert.ok(k.includes(x), `${x} ontbreekt in ${k}`);
   assert.ok(r.findings.find((f) => f.key.endsWith('zonder-aanmelden')).dringend);
   assert.ok(!/peeters|Peeters|test-portaal/.test(inhoud(r) + r.csv + r.rapport));
@@ -62,14 +80,34 @@ test('testportal met fouten: fouten gevonden, niets gewijzigd, geen namen bewaar
   assert.ok(/Geteste versie: <b>version 2\.4\.1 · build 20261214\.3/.test(r.rapport) && /Tickets voor het ontwikkelteam/.test(r.rapport) && /Dekking: wat de keuring/.test(r.rapport));
   assert.ok(!/WordPress|wp-config|Uw mening telt|uw webdeveloper|uw mailbox|bezoekers haken af/.test(r.rapport + r.samenvatting), 'geen teksten van de gewone websitekeuring');
   assert.ok(r.csv.startsWith('"nummer","titel"') && r.csv.includes('"klaar_wanneer"'));
+  // Pakket C. Tabbladen en de eerste rij van een tabel zijn geopend, zonder dat er iets wijzigde (ook niet over de live verbinding).
+  const d = r.scan.portaal.diep;
+  assert.ok(r.scan.pages.some((p) => p.sub === 'tabblad') && r.scan.pages.some((p) => p.sub === 'detail'), 'tabblad en eerste rij geopend');
+  assert.ok(d.onder.wsTegengehouden >= 1, 'het bericht over de live verbinding bij het klikken op een rij is tegengehouden');
+  for (const x of ['portaal|geheim-in-antwoord', 'test|portaal|storing-melding', 'test|portaal|live-herstel', 'test|portaal|api-zonder-sessie', 'test|portaal|afmelden', 'a11y|color-contrast', 'a11y|target-size', 'a11y|focus-zichtbaar', 'sec|lek-versie|Angular']) assert.ok(k.includes(x), `${x} ontbreekt in ${k}`);
+  assert.ok(r.findings.find((f) => f.key.endsWith('api-zonder-sessie')).dringend, 'gegevens zonder aanmelding via de API: dezelfde dag melden');
+  // Van een wachtwoord, pincode of sleutel staat nooit de waarde in een bestand; van een token ook niet.
+  const alles = (inhoud(r) + r.csv + r.rapport + r.samenvatting + r.en.rapport + r.en.csv + r.en.samenvatting).replace(/src="data:[^"]*"/g, ''); // zonder het ingesloten logo
+  assert.ok(!/4821|k-9f3a77c1e0b24d5a|eyJ[A-Za-z0-9_-]{8,}/.test(alles), 'geen waarde van een pincode, sleutel of token bewaard');
+  assert.ok(/adminPinCode/.test(r.findings.find((f) => f.key === 'portaal|geheim-in-antwoord').webbouwer));
+  assert.ok(/CVE-2099-0001/.test(r.findings.find((f) => f.key === 'sec|lek-versie|Angular').webbouwer), 'bekend lek opgezocht op naam en versie');
+  // De toegankelijkheidsregels wegen samen niet zwaarder dan twee gewone bevindingen.
+  const axe = r.findings.filter((f) => f.key.startsWith('a11y|') && f.key !== 'a11y|focus-zichtbaar'); assert.ok(axe.length >= 2 && axe.reduce((n, f) => n + f.gewicht, 0) <= 2.001, 'de regels van axe-core wegen samen hoogstens als twee bevindingen');
+  assert.strictEqual(d.actief.stand, 'uitgevoerd');
+  assert.ok(/Diepere controles/.test(r.rapport) && /leesvragen zonder aanmelding/.test(r.rapport));
+  // Engels: dezelfde rapporten, zonder Nederlandse tekst van de tool.
+  assert.ok(r.en.pdf && r.en.csv.startsWith('"number","title"') && /<html lang="en">/.test(r.en.rapport) && /Deeper checks/.test(r.en.rapport));
+  assert.deepStrictEqual(nederlandsIn(r.en.rapport, r), [], 'Nederlands in het Engelse rapport'); assert.deepStrictEqual(nederlandsIn(r.en.samenvatting, r), [], 'Nederlands in de Engelse samenvatting');
+  assert.deepStrictEqual(nederlandsIn(r.en.csv.replace(/,"[^",]*"\r?\n/g, '\n').replace(/","/g, '\n'), r), [], 'Nederlands in de Engelse ticketlijst');
+  assert.deepStrictEqual(require('../src/taal').gemist(), [], 'teksten zonder Engelse vertaling');
 });
 test('herstelde testportal: alle testcases slagen', { timeout: 180000 }, async () => {
-  const r = await run(['--hersteld'], 4392);
+  const r = await run(['--hersteld'], 4392, null, { actief: true });
   assert.deepStrictEqual(r.wijzigingen, []);
+  assert.strictEqual(r.tests.length, 9, 'vijf vaste testcases en vier van de diepere controles');
   assert.ok(r.scan.pages.some((p) => typeof p.wisselMs === 'number'), 'tijd bij wisselen binnen de portal gemeten');
   assert.ok(r.scan.pages.every((p) => new Set(p.api.map((a) => `${a.methode} ${a.adres}`)).size === p.api.length), 'elk API-adres één keer per scherm');
   for (const t of r.tests) {
-    if (/Live verbinding/.test(t.title)) { assert.strictEqual(t.status, 'skipped', 'geen WebSocket op de testportal: niet gemeten'); continue; }
     assert.deepStrictEqual([t.status, ...t.errors, ...t.notes], ['passed'], t.title);
   }
   assert.ok(!r.findings.some((f) => /portaal/.test(f.key)), r.findings.map((f) => f.key).join());
@@ -78,13 +116,13 @@ test('portal die de sessie verliest bij herladen: toch alle schermen nagekeken',
   const r = await run(['--hersteld', '--geheugen'], 4393);
   assert.deepStrictEqual(r.wijzigingen, []);
   assert.strictEqual(r.scan.portaal.blijftAangemeld, false);
-  assert.ok(r.scan.pages.length === 5 && r.scan.pages.every((p) => !p.login && p.api.length), 'elk scherm toont gegevens');
+  assert.ok(hoofd(r).length === 5 && hoofd(r).every((p) => !p.login && p.api.length), 'elk scherm toont gegevens');
   assert.deepStrictEqual(r.findings.map((f) => f.key), ['test|portaal|aangemeld-blijven']);
 });
 test('ingeklapt menu met pictogrammen en trage schermen: alles gevonden, met de juiste naam', { timeout: 180000 }, async () => {
   const r = await run(['--hersteld', '--ingeklapt'], 4394);
   assert.deepStrictEqual(r.wijzigingen, []);
-  assert.deepStrictEqual(r.scan.pages.map((p) => [p.naam, new URL(p.url).pathname]), [['Startscherm', '/app/map'], ['Alarmen', '/app/alarms'], ['Gebruikers', '/app/users'], ['Gebieden', '/app/areas'], ['Gebouwen', '/app/buildings']]);
+  assert.deepStrictEqual(hoofd(r).map((p) => [p.naam, new URL(p.url).pathname]), [['Startscherm', '/app/map'], ['Alarmen', '/app/alarms'], ['Gebruikers', '/app/users'], ['Gebieden', '/app/areas'], ['Gebouwen', '/app/buildings']]);
   assert.deepStrictEqual(r.scan.portaal.zonder.map((z) => z.uitkomst), r.scan.portaal.zonder.map(() => 'dicht'), 'een vertaalbestand is geen gegevenslek');
 });
 const eolTekst = (r) => r.findings.find((f) => f.key.startsWith('sec|server-eol')).webbouwer;
@@ -185,4 +223,44 @@ test('ronde 3 op de testportal: een 404 is een vraag en kan aanvaard worden; een
   const traag = r.findings.find((f) => f.key === 'traag'); const scherm = r.scan.pages.find((p) => p.url.endsWith('/app/areas'));
   assert.ok(traag && /Gebieden opent traag/.test(traag.klant) && /middelste van 3 metingen/.test(traag.klant), JSON.stringify(traag));
   assert.strictEqual(scherm.metingen.length, 3); assert.ok(scherm.loadMs > 3000 && /herladen \d+, \d+, \d+ ms/.test(traag.webbouwer));
+});
+
+// Pakket C: de diepere controles.
+const D = require('../src/diep'); const { magVerzoekAfmelden } = require('../src/veiligheid');
+test('pakket C: bij het afmelden mag alleen het afmelden zelf door', () => {
+  const af = (method, p) => magVerzoekAfmelden({ method, url: A + p }).ok;
+  assert.ok(af('POST', '/api/logout') && af('GET', '/auth/signout') && af('DELETE', '/api/session') && af('POST', '/oauth2/revoke'), 'afmelden en de eigen sessie beëindigen');
+  assert.ok(!af('DELETE', '/api/users/7') && !af('POST', '/api/users') && !af('DELETE', '/api/keys/3/revoke') && !af('PUT', '/api/logout'), 'al het andere blijft tegengehouden');
+  assert.ok(!mag('POST', '/api/logout'), 'buiten de afmeldstap blijft ook afmelden tegengehouden');
+});
+test('pakket C: geheimen in een antwoord en de inhoud van een token, zonder de waarde', () => {
+  const g = D.geheimen({ user: { password: 'Zomer2026!', pinCode: '', apiKey: '****', naam: 'Jan' }, lijst: [{ adminPinCode: '4821', passwordHash: '$2b$10$abcdefghijklmnopqrstuv' }] }, '/api/users');
+  assert.deepStrictEqual(Object.fromEntries(g.map((x) => [x.veld, x.klasse])), { password: 'volledig', pinCode: 'leeg', apiKey: 'afgeschermd', adminPinCode: 'volledig', passwordHash: 'hash' });
+  assert.ok(!/Zomer|4821|\$2b/.test(JSON.stringify(g)), 'alleen de veldnaam en de soort, nooit de waarde');
+  assert.deepStrictEqual(D.geheimen({ access_token: 'eyJabc.def.ghi' }, '/auth/login'), [], 'een token in het antwoord van de aanmelding is geen lek');
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'); const nu = 1800000000;
+  const jwt = `${b64({ alg: 'HS256' })}.${b64({ iss: 'https://auth.voorbeeld.be/realm', iat: nu - 60, exp: nu + 3540, amr: ['pwd', 'otp'], sub: 'jan.peeters@voorbeeld.be' })}.handtekening`;
+  const t = D.tokenInfo(`Bearer ${jwt}`, nu);
+  assert.deepStrictEqual(t, { geldig: 3600, rest: 3540, vervalt: true, amr: ['pwd', 'otp'], acr: null, uitgever: 'auth.voorbeeld.be' });
+  assert.ok(!/peeters|handtekening|eyJ/.test(JSON.stringify(t)), 'geen onderwerp, handtekening of waarde van het token');
+  assert.strictEqual(D.tokenInfo('geen token', nu), null);
+});
+test('pakket C: GeoServer zonder leesbare versie is een vraag aan het team, niets wordt uitgeprobeerd', () => {
+  const f = D.bevindingen({ origin: A, pages: [], cookies: [], portaal: { diep: { geoserver: ['maps.voorbeeld.be'], software: [], actief: { stand: 'niet gevraagd' } } } });
+  assert.deepStrictEqual(f.map((x) => [x.key, x.prioriteit, x.zekerheid]), [['sec|geoserver-versie', 'te beoordelen', 'aanwijzing']]);
+  assert.ok(/CVE-2024-36401/.test(f[0].klant) && /2\.23\.6, 2\.24\.4 en 2\.25\.2/.test(f[0].webbouwer) && /Niets uitgeprobeerd/.test(f[0].webbouwer));
+});
+test('pakket C op de herstelde testportal met token en open CORS: sessie, herkomst en afmelden', { timeout: 240000 }, async () => {
+  const r = await run(['--hersteld', '--jwt', '--cors'], 4397, null, (url) => ({ actief: true, osv: true, osvUrl: new URL('/test/osv', url).href })); const k = r.findings.map((f) => f.key);
+  assert.deepStrictEqual(r.wijzigingen, []);
+  for (const x of ['portaal|sessie-lang', 'portaal|geen-tweede-stap', 'sec|api-cors-weerkaatst']) assert.ok(k.includes(x), `${x} ontbreekt in ${k}`);
+  for (const x of ['test|portaal|afmelden', 'test|portaal|api-zonder-sessie', 'test|portaal|storing-melding', 'test|portaal|live-herstel', 'portaal|geheim-in-antwoord']) assert.ok(!k.includes(x), `${x} hoort er niet te zijn`);
+  assert.ok(!k.some((x) => x.startsWith('a11y|') || x.startsWith('sec|lek-versie')), k.join());
+  const d = r.scan.portaal.diep; const tok = d.sessie.tokens[0];
+  assert.ok(tok && tok.opslag === 'localStorage' && tok.geldig === 30 * 86400 && tok.amr.join() === 'pwd', JSON.stringify(tok));
+  assert.strictEqual(d.osv.find((s) => s.naam === 'Angular').stand, 'opgezocht'); assert.strictEqual(d.osv.find((s) => s.naam === 'Angular').aantal, 0);
+  const af = d.actief.afmelden; assert.ok(af.stand === 'gedaan' && af.vooraf === 200 && af.na === 401 && af.schermNa === 'aanmeldscherm', JSON.stringify(af));
+  assert.ok(!/eyJ[A-Za-z0-9_-]{8,}/.test((inhoud(r) + r.csv + r.rapport + r.en.rapport + r.en.csv).replace(/src="data:[^"]*"/g, '')), 'de waarde van het token staat nergens');
+  assert.deepStrictEqual(nederlandsIn(r.en.rapport, r), [], 'Nederlands in het Engelse rapport'); assert.deepStrictEqual(nederlandsIn(r.en.samenvatting, r), [], 'Nederlands in de Engelse samenvatting');
+  assert.deepStrictEqual(require('../src/taal').gemist(), [], 'teksten zonder Engelse vertaling');
 });

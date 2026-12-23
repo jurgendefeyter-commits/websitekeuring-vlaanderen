@@ -1,6 +1,7 @@
 // Rapport van 1 pagina voor de zaakvoerder: totaalscore, scores per categorie,
 // en per probleem een advies en wie het moet oplossen.
 
+const { L: T, W, G, huidig } = require('./taal');
 const fs = require('fs'); const path = require('path');
 const wettelijk = require('./wettelijk');
 const { typeNaam } = require('./sitetype');
@@ -37,11 +38,11 @@ const SUB = [
   { id: 'browser', naam: 'Browserbescherming' },
 ];
 // Bij een portal: geen plugins, en e-mailrecords horen niet bij het (sub)domein van een webapp.
-const subNaam = (x, modus) => (modus === 'portaal' ? ({ software: 'Software', email: 'Domein en certificaat' }[x.id] || x.naam) : x.naam);
+const subNaam = (x, modus) => W(modus === 'portaal' ? ({ software: 'Software', email: T`Domein en certificaat` }[x.id] || x.naam) : x.naam);
 function subOf(k) {
-  if (/^sec\|(php-eol|versie-headers|api-versie-headers|server-eol|jquery-oud|bootstrap-oud|cms-versie|cms-lek|plugin-versies|plugin-lek|wp-readme|php-root|php-functies)/.test(k)) return 'software';
+  if (/^sec\|(php-eol|versie-headers|api-versie-headers|server-eol|lek-versie|geoserver-versie|jquery-oud|bootstrap-oud|cms-versie|cms-lek|plugin-versies|plugin-lek|wp-readme|php-root|php-functies)/.test(k)) return 'software';
   if (/^sec\|(spf|dmarc|www-dubbel|security-txt)/.test(k) || k.startsWith('cert|') || k === 'https-redirect') return 'email';
-  if (/^sec\|(login-publiek|xmlrpc|ww-in-url|ww-ander-domein)/.test(k) || /portaal\|(token-opslag|zonder-aanmelden)$/.test(k)) return 'inloggen';
+  if (/^sec\|(login-publiek|xmlrpc|ww-in-url|ww-ander-domein)/.test(k) || /portaal\|(token-opslag|zonder-aanmelden|api-zonder-sessie|api-open|afmelden|sessie-lang|geen-tweede-stap)$/.test(k)) return 'inloggen';
   if (k.startsWith('header|') || k.startsWith('mixed|') || /^sec\|(cookies|formulier-http|api-cors)/.test(k)) return 'browser';
   return 'lekken'; // gevoelige bestanden, mapinhoud, gebruikersnamen, taak- en beheerpagina's, sleutels in code, API
 }
@@ -51,19 +52,22 @@ const GRIJS = '#6b7386';
 function licht(sub, score, items, platform, dekking = 'volledig') {
   const n = Array.isArray(items) ? items.length : items;
   const ernstig = Array.isArray(items) && items.some((f) => f.dringend || f.prioriteit === 'hoog' || f.prioriteit === 'middel');
-  if (sub === 'software' && !n && platform?.gehost) return { t: 'beheerd door platform', c: GRIJS };
-  if (!n && dekking === 'niet') return { t: 'niet gemeten', c: GRIJS };
-  if (!n && dekking === 'beperkt') return { t: 'beperkt gecontroleerd', c: GRIJS };
-  if (!n) return { t: 'geen aanwijzingen', c: '#1c6b3a' };
-  if (!ernstig && score >= 85) return { t: 'in orde', c: '#1c6b3a' }; // alleen lage, niet-dringende punten
-  if (score >= 60) return { t: 'aandacht', c: '#b45d00' };
-  return { t: 'probleem', c: '#9b1c1c' };
+  if (sub === 'software' && !n && platform?.gehost) return { t: T`beheerd door platform`, c: GRIJS };
+  if (!n && dekking === 'niet') return { t: T`niet gemeten`, c: GRIJS };
+  if (!n && dekking === 'beperkt') return { t: T`beperkt gecontroleerd`, c: GRIJS };
+  if (!n) return { t: T`geen aanwijzingen`, c: '#1c6b3a' };
+  if (!ernstig && score >= 85) return { t: T`in orde`, c: '#1c6b3a' }; // alleen lage, niet-dringende punten
+  if (score >= 60) return { t: T`aandacht`, c: '#b45d00' };
+  return { t: T`probleem`, c: '#9b1c1c' };
 }
-const aftrek = (f) => (AFTREK[f.prioriteit] || 5) * (f.zekerheid === 'aanwijzing' ? AANWIJZING : 1);
+// gewicht: bevindingen die samen één onderwerp zijn (bv. de regels van een toegankelijkheidstoets) wegen samen niet zwaarder dan twee gewone.
+const aftrek = (f) => (AFTREK[f.prioriteit] || 5) * (f.zekerheid === 'aanwijzing' ? AANWIJZING : 1) * (f.gewicht ?? 1);
 
 // Een portal heeft geen webdeveloper en hostingpartij, wel een ontwikkelteam en een platformteam.
 const wiePortaal = (w) => String(w || '').replace(/de hostingpartij/g, 'het platformteam').replace(/Webdeveloper/g, 'Ontwikkelteam').replace(/webdeveloper/g, 'ontwikkelteam').replace(/Hostingpartij/g, 'Platformteam').replace(/hostingpartij/g, 'platformteam');
 // Per soort bevinding: categorie, groep (om gelijkaardige meldingen samen te nemen), advies en wie.
+// De rol in het Engels: eerst letterlijk opzoeken, anders woord per woord.
+const wieEngels = (w) => { const v = W(w); return v !== w || huidig() !== 'en' ? v : String(w).replace(/het platformteam/g, 'the platform team').replace(/het ontwikkelteam/g, 'the development team').replace(/Ontwikkelteam/g, 'Development team').replace(/ontwikkelteam/g, 'development team').replace(/Platformteam/g, 'Platform team').replace(/platformteam/g, 'platform team').replace(/ of /g, ' or ').replace(/, samen met /g, ', together with ').replace(/, eventueel met /g, ', possibly with ').replace(/wie de inhoud beheert/g, 'whoever manages the content'); };
 function rule(f, platform) {
   const r = regel(f, platform);
   return f.portaal ? { ...r, wie: wiePortaal(r.wie), advies: r.advies.replace('bij de hostingpartij bevestigen dat ze beveiligingsfixes (backports) toepast', 'laten bevestigen dat beveiligingsfixes teruggezet worden (backports)').replace(/de koppeling/g, 'de dienst') } : r;
@@ -76,9 +80,14 @@ function regel(f, platform) {
     const P = { 'api-server': ['werking', 'De oorzaak in de serverlogboeken opzoeken en herstellen.'], 'api-geweigerd': ['werking', 'Nagaan of de gebruiker iets mist; zo niet, het verzoek niet meer versturen.'],
       'token-opslag': ['veiligheid', 'De aanmelding in een HttpOnly-cookie bewaren, of de geldigheid kort houden.'], namen: ['werking', 'Elke knop en elk veld een tekst of label geven.'], taal: ['werking', 'De taal instellen op de pagina en mee wijzigen met de taalkeuze.'],
       schermen: ['werking', 'De genoemde schermen openen en herstellen.'], 'aangemeld-blijven': ['klant', 'De sessie bewaren na het herladen van een pagina.'],
-      'zonder-aanmelden': ['veiligheid', 'Vandaag nog nagaan welke gegevens open staan en ze afschermen op de server.'], 'smal-scherm': ['werking', 'De opmaak aanpassen voor smalle schermen, als die gebruikt worden.'] }[k.split('|').pop()] || ['werking', 'Laten nakijken.'];
+      'zonder-aanmelden': ['veiligheid', 'Vandaag nog nagaan welke gegevens open staan en ze afschermen op de server.'], 'smal-scherm': ['werking', 'De opmaak aanpassen voor smalle schermen, als die gebruikt worden.'],
+      'api-zonder-sessie': ['veiligheid', 'Vandaag nog op de server een geldige sessie eisen voor deze adressen.'], 'api-open': ['veiligheid', 'Bevestigen dat deze adressen openbaar bedoeld zijn; anders een aanmelding eisen.'],
+      afmelden: ['veiligheid', 'Bij het afmelden de sessie of het token ook op de server ongeldig maken.'], 'sessie-lang': ['veiligheid', 'De geldigheid van het toegangstoken inkorten en werken met een vernieuwtoken dat de server kan intrekken.'],
+      'geen-tweede-stap': ['veiligheid', 'Een tweede aanmeldstap verplichten, minstens voor beheerders.'], 'geheim-in-antwoord': ['veiligheid', 'De waarde uit het antwoord weglaten of afschermen, en alleen tonen op het moment van aanmaken.'],
+      'storing-melding': ['werking', 'Bij een mislukte gegevensvraag en zonder netwerk een duidelijke waarschuwing tonen.'], 'live-herstel': ['werking', 'De live verbinding automatisch opnieuw opzetten, en tonen wanneer ze weg is.'] }[k.split('|').pop()] || ['werking', 'Laten nakijken.'];
     return { cat: P[0], groep: k, probleem: f.titel || f.klant, advies: P[1], wie: 'Webdeveloper' };
   }
+  if (k.startsWith('a11y|')) return { cat: 'werking', groep: 'a11y', probleem: 'De portal voldoet op enkele punten niet aan WCAG 2.2 niveau AA (toegankelijkheid).', advies: k === 'a11y|focus-zichtbaar' ? 'Elk bedienbaar element een duidelijk zichtbare focusstijl geven.' : 'Het element aanpassen volgens de uitleg bij de regel, en de herkeuring afwachten.', wie: 'Webdeveloper' };
   if (k.startsWith('sec|')) {
     const ADV = { 'php-eol': 'Overstappen naar een ondersteunde PHP-versie (8.3 of nieuwer), na een test door de webdeveloper.', 'php-eol-binnenkort': 'De overstap naar een nieuwere PHP-versie inplannen.',
       'versie-headers': 'Versie-informatie in de serverantwoorden verbergen.', 'jquery-oud': 'jQuery en het thema of de plugin die het meebrengt bijwerken.', 'bootstrap-oud': 'Bootstrap bijwerken.',
@@ -94,7 +103,9 @@ function regel(f, platform) {
       'php-functies': 'Functies die servercommando\'s uitvoeren uitschakelen als de site ze niet nodig heeft.',
       'api-actie': 'Nagaan of elke actieroute van de koppeling alleen werkt voor wie dat mag.', 'api-docs': 'De API-beschrijving afschermen als ze niet voor het publiek bedoeld is, en een testconsole van de live site halen.',
       'api-fout': 'Technische fouten op de server loggen en de bezoeker een algemene melding tonen.', 'api-cors': 'De koppeling alleen openzetten voor de eigen domeinen.',
-      'api-versie-headers': 'Versie-informatie in de antwoorden van de koppeling verbergen.', 'server-eol': 'Upgraden naar een ondersteunde versie, of bij de hostingpartij bevestigen dat ze beveiligingsfixes (backports) toepast.', 'api-sleutel-extern': 'De sleutel in het beheerpaneel van de dienst beperken tot het eigen domein.' };
+      'api-versie-headers': 'Versie-informatie in de antwoorden van de koppeling verbergen.', 'server-eol': 'Upgraden naar een ondersteunde versie, of bij de hostingpartij bevestigen dat ze beveiligingsfixes (backports) toepast.', 'api-sleutel-extern': 'De sleutel in het beheerpaneel van de dienst beperken tot het eigen domein.',
+      'lek-versie': 'Bijwerken naar een versie waarin de gemelde lekken hersteld zijn, of per lek nagaan of de portal het kwetsbare onderdeel gebruikt.', 'geoserver-versie': 'De versie van GeoServer laten bevestigen en zo nodig bijwerken.',
+      'api-cors-weerkaatst': 'Alleen de eigen adressen van de portal toelaten als herkomst.' };
     const sub = k.split('|')[1];
     return { cat: 'veiligheid', groep: k.startsWith('sec|bestand') ? 'sec|bestand' : k, probleem: f.titel || f.klant, advies: ADV[sub] || 'Laten nakijken.', wie: f.wie || 'Webdeveloper' };
   }
@@ -132,10 +143,10 @@ function regel(f, platform) {
 }
 
 function label(s) {
-  if (s >= 85) return { t: 'Goed', c: '#1c6b3a' };
-  if (s >= 65) return { t: 'Voldoende', c: '#5f7d1f' };
-  if (s >= 40) return { t: 'Aandacht nodig', c: '#b45d00' };
-  return { t: 'Dringend', c: '#9b1c1c' };
+  if (s >= 85) return { t: T`Goed`, c: '#1c6b3a' };
+  if (s >= 65) return { t: T`Voldoende`, c: '#5f7d1f' };
+  if (s >= 40) return { t: T`Aandacht nodig`, c: '#b45d00' };
+  return { t: T`Dringend`, c: '#9b1c1c' };
 }
 
 // Een onderdeel telt mee in de score als er iets gevonden werd, of als het volledig gecontroleerd werd.
@@ -192,33 +203,33 @@ function renderSummary({ scan, findings, tests, cases, previousScores, maxActies
   const allActs = actions(findings, scan.platform);
   const acts = allActs.slice(0, maxActies);
   const rest = allActs.slice(maxActies);
-  if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: `Nog ${rest.length} ${rest.length === 1 ? 'kleiner punt' : 'kleinere punten'}: ${rest.slice(0, 3).map((a) => a.probleem.replace(/\.$/, '')).join('; ')}${rest.length > 3 ? '; en meer' : ''}.`, advies: 'Zie het technische rapport voor de details per punt.', wie: [...new Set(rest.flatMap((a) => [/webdeveloper/i.test(a.wie) && 'Webdeveloper', /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && 'Hostingpartij', /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && 'Inhoudsbeheerder', /ontwikkelteam/i.test(a.wie) && 'Ontwikkelteam', /platformteam/i.test(a.wie) && 'Platformteam', /platform\b(?!team)/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
+  if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: T`Nog ${rest.length} ${rest.length === 1 ? T`kleiner punt` : T`kleinere punten`}: ${rest.slice(0, 3).map((a) => W(a.probleem).replace(/\.$/, '')).join('; ')}${rest.length > 3 ? T`; en meer` : ''}.`, advies: T`Zie het technische rapport voor de details per punt.`, wie: [...new Set(rest.flatMap((a) => [/webdeveloper/i.test(a.wie) && T`Webdeveloper`, /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && T`Hostingpartij`, /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && T`Inhoudsbeheerder`, /ontwikkelteam/i.test(a.wie) && T`Ontwikkelteam`, /platformteam/i.test(a.wie) && T`Platformteam`, /platform\b(?!team)/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
   const secHoog = sc.per.veiligheid.items.some((x) => x.f.prioriteit === 'hoog');
-  const date = new Date(scan.scannedAt).toLocaleDateString('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long' });
+  const date = new Date(scan.scannedAt).toLocaleDateString(huidig() === 'en' ? 'en-GB' : 'nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long' });
   const delta = previousScores ? sc.total - previousScores.total : null;
   const okTests = tests.filter((t) => t.status === 'passed').length; const judged = tests.filter((t) => t.status !== 'skipped').length;
   const good = [];
   // Geslaagde klantreizen eerst: die zeggen de zaakvoerder het meest.
   const passedCases = tests.filter((t) => t.status === 'passed').map((t) => cases.find((c) => c.id === t.id)).filter(Boolean);
   for (const c of [...passedCases.filter((c) => c.klantreis), ...passedCases.filter((c) => !c.klantreis)]) good.push(c.goed || c.titel);
-  if (!findings.some((f) => f.key.startsWith('pagina-fout') || f.key === 'portaal|api-server')) good.push(scan.modus === 'portaal' ? 'Geen scherm geeft een serverfout' : 'Alle pagina\'s zijn bereikbaar');
+  if (!findings.some((f) => f.key.startsWith('pagina-fout') || f.key === 'portaal|api-server')) good.push(scan.modus === 'portaal' ? T`Geen scherm geeft een serverfout` : 'Alle pagina\'s zijn bereikbaar');
   const pt = scan.modus === 'portaal';
-  if (scan.httpsRedirect?.ok) good.push(`${pt ? 'Gebruikers' : 'Bezoekers'} worden naar de beveiligde versie (https) gestuurd`);
-  if (!findings.some((f) => f.key.startsWith('mixed|'))) good.push(`Geen onbeveiligde onderdelen op de ${pt ? 'schermen' : 'pagina\'s'}`);
-  if (!findings.some((f) => f.key.startsWith('script|'))) good.push('Geen scriptfouten gevonden');
+  if (scan.httpsRedirect?.ok) good.push(T`${pt ? T`Gebruikers` : 'Bezoekers'} worden naar de beveiligde versie (https) gestuurd`);
+  if (!findings.some((f) => f.key.startsWith('mixed|'))) good.push(T`Geen onbeveiligde onderdelen op de ${pt ? 'schermen' : 'pagina\'s'}`);
+  if (!findings.some((f) => f.key.startsWith('script|'))) good.push(T`Geen scriptfouten gevonden`);
   const w = scan.wettelijk;
   if (w && w.diensten.some((d) => ['statistiek', 'advertentie', 'gedrag'].includes(d.soort)) && !findings.some((f) => f.key === 'wet|volgen-zonder-toestemming')) good.splice(1, 0, 'Statistieken starten pas na toestemming van de bezoeker');
   if (w?.ondernemingsnummer && w?.privacy && !findings.some((f) => /^wet\|(privacyverklaring|ondernemingsnummer)$/.test(f.key))) good.push('Privacyverklaring en ondernemingsnummer staan op de site');
   const wo = w ? wettelijk.overzicht(scan, findings) : null;
   const KLEUR = { 'in orde': '#1c6b3a', 'kan beter': '#b45d00', 'actie nodig': '#9b1c1c', 'n.v.t.': '#6b7386' };
   const R = 42, C = 2 * Math.PI * R;
-  const intro = sc.cap !== null || secHoog ? 'Er is een ernstig veiligheidsprobleem dat u best snel laat oplossen.' : sc.total >= 85 ? `${scan.modus === 'portaal' ? 'De portal' : 'Uw website'} is in goede staat. Er zijn enkele kleine verbeterpunten.`
-    : sc.total >= 65 ? scan.modus === 'portaal' ? 'De portal werkt, maar er zijn punten die gebruikers hinderen.' : 'Uw website werkt, maar er zijn punten die bezoekers hinderen of het vertrouwen kunnen schaden.'
-    : `Er zijn problemen die ${scan.modus === 'portaal' ? 'het dagelijks gebruik verstoren' : 'klanten kunnen kosten'}. Laat ze best op korte termijn oplossen.`;
+  const intro = sc.cap !== null || secHoog ? T`Er is een ernstig veiligheidsprobleem dat u best snel laat oplossen.` : sc.total >= 85 ? T`${scan.modus === 'portaal' ? T`De portal` : 'Uw website'} is in goede staat. Er zijn enkele kleine verbeterpunten.`
+    : sc.total >= 65 ? scan.modus === 'portaal' ? T`De portal werkt, maar er zijn punten die gebruikers hinderen.` : 'Uw website werkt, maar er zijn punten die bezoekers hinderen of het vertrouwen kunnen schaden.'
+    : T`Er zijn problemen die ${scan.modus === 'portaal' ? T`het dagelijks gebruik verstoren` : 'klanten kunnen kosten'}. Laat ze best op korte termijn oplossen.`;
 
   return { scores: { total: sc.total, zonderPlafond: sc.uncapped, plafond: sc.cap, per: Object.fromEntries(CATS.map((c) => [c.id, sc.per[c.id].score])),
-    veiligheidOnderdelen: Object.fromEntries(SUB.map((x) => [x.id, sc.per.veiligheid.subs[x.id].score])) }, html: `<!doctype html><html lang="nl"><head><meta charset="utf-8">
-<title>Websitekeuring ${esc(host)} · samenvatting</title><style>
+    veiligheidOnderdelen: Object.fromEntries(SUB.map((x) => [x.id, sc.per.veiligheid.subs[x.id].score])) }, html: `<!doctype html><html lang="${huidig()}"><head><meta charset="utf-8">
+<title>Websitekeuring ${esc(host)} · ${T`samenvatting`}</title><style>
 @page{size:A4;margin:0}*{box-sizing:border-box}
 body{margin:0;font:12.5px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2433;background:#e9ecf1}
 .page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:10mm 15mm 8mm;display:flex;flex-direction:column;overflow:hidden}
@@ -239,29 +250,29 @@ td{padding:3px 6px;border-bottom:1px solid #e8ebf0;vertical-align:top}.u{display
 img.logo{height:30px;width:auto;display:block;margin-bottom:8px}.foot{margin-top:auto;padding-top:8px;border-top:1px solid #e3e6ec;color:#6b7386;font-size:9.5px}
 @media print{body{background:#fff}.page{margin:0}}
 </style></head><body><div class="page">
-<div class="top"><div><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">Samenvatting</div><h1>${esc(host)}</h1></div>
-<div class="meta">Keuring van ${esc(date)}<br>${scan.modus === 'veilig' ? 'Veilige keuring · ' : scan.modus === 'portaal' ? 'Portalkeuring, na aanmelding · ' : ''}${scan.sitetype ? `${esc(typeNaam(scan.sitetype))}${scan.sitetype.bevestigd ? '' : ' (niet bevestigd)'} · ` : ''}${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} ${scan.modus === 'portaal' ? 'schermen' : "pagina's"} · ${judged} ${scan.modus === 'portaal' ? 'testcases' : 'klantprocessen getest'}</div></div>
+<div class="top"><div><img class="logo" src="${LOGO}" alt="websitekeuring.vlaanderen"><div class="eyebrow">${T`Samenvatting`}</div><h1>${esc(host)}</h1></div>
+<div class="meta">${T`Keuring van`} ${esc(date)}<br>${scan.modus === 'veilig' ? 'Veilige keuring · ' : scan.modus === 'portaal' ? T`Portalkeuring, na aanmelding · ` : ''}${scan.sitetype ? `${esc(typeNaam(scan.sitetype))}${scan.sitetype.bevestigd ? '' : ' (niet bevestigd)'} · ` : ''}${scan.platform ? `Gebouwd met ${esc(scan.platform.naam)} · ` : ''}${scan.pages.length} ${scan.modus === 'portaal' ? T`schermen` : "pagina's"} · ${judged} ${scan.modus === 'portaal' ? T`testcases` : 'klantprocessen getest'}</div></div>
 
 <div class="hero"><div class="ring"><svg width="104" height="104" viewBox="0 0 104 104"><circle cx="52" cy="52" r="${R}" fill="none" stroke="#eef1f5" stroke-width="11"/>
 <circle cx="52" cy="52" r="${R}" fill="none" stroke="${L.c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(C * sc.total / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 52 52)"/></svg>
-<div class="num"><b>${sc.total}</b><span>op 100</span></div></div>
-<div class="verdict"><b style="color:${L.c}">${L.t}</b>${delta !== null ? ` <span style="color:${delta >= 0 ? '#1c6b3a' : '#9b1c1c'};font-weight:600">(${delta >= 0 ? '+' : ''}${delta} sinds vorige keuring)</span>` : ''}
-<p>${sc.cap !== null ? `<span style="font-weight:650;color:#9b1c1c">Door een ernstig veiligheidsprobleem is de score begrensd op ${sc.cap}</span> (zonder die begrenzing: ${sc.uncapped}). ` : ''}${intro} ${pt ? 'Hieronder staat per punt welk team het kan oplossen; de tickets staan in het technische rapport.' : 'U hoeft zelf niets technisch te doen: hieronder staat per punt wie het kan oplossen.'}</p></div></div>
+<div class="num"><b>${sc.total}</b><span>${T`op 100`}</span></div></div>
+<div class="verdict"><b style="color:${L.c}">${L.t}</b>${delta !== null ? T` <span style="color:${delta >= 0 ? '#1c6b3a' : '#9b1c1c'};font-weight:600">(${delta >= 0 ? '+' : ''}${delta} sinds vorige keuring)</span>` : ''}
+<p>${sc.cap !== null ? T`<span style="font-weight:650;color:#9b1c1c">Door een ernstig veiligheidsprobleem is de score begrensd op ${sc.cap}</span> (zonder die begrenzing: ${sc.uncapped}). ` : ''}${intro} ${pt ? T`Hieronder staat per punt welk team het kan oplossen; de tickets staan in het technische rapport.` : 'U hoeft zelf niets technisch te doen: hieronder staat per punt wie het kan oplossen.'}</p></div></div>
 
 <div class="cats">${CATS.map((c) => { const s = sc.per[c.id].score; const l = s === null ? { c: GRIJS } : label(s);
-    return `<div class="cat"><div class="n">${c.naam}<span class="ex">${c.uitleg}</span></div><div class="bar"><i style="width:${s ?? 0}%;background:${l.c}"></i></div>
-<div class="s" style="color:${l.c}">${s === null ? 'niet gemeten' : s}${sc.partial.has(c.id) ? '*' : ''}</div></div>${c.id === 'veiligheid' ? `<div class="subs">${SUB.map((x) => { const v = sc.per.veiligheid.subs[x.id].licht;
+    return `<div class="cat"><div class="n">${W(c.naam)}<span class="ex">${W(c.uitleg)}</span></div><div class="bar"><i style="width:${s ?? 0}%;background:${l.c}"></i></div>
+<div class="s" style="color:${l.c}">${s === null ? T`niet gemeten` : s}${sc.partial.has(c.id) ? '*' : ''}</div></div>${c.id === 'veiligheid' ? `<div class="subs">${SUB.map((x) => { const v = sc.per.veiligheid.subs[x.id].licht;
       return `<span><i style="background:${v.c}"></i>${subNaam(x, scan.modus)}: <b style="color:${v.c}">${v.t}</b></span>`; }).join('')}</div>` : ''}${c.id === 'privacy' && wo ? `<div class="subs">${(() => { const aandacht = wo.onderdelen.filter((x) => !x.nvt && x.toestand !== 'in orde'); const goed = wo.onderdelen.filter((x) => !x.nvt && x.toestand === 'in orde');
       return aandacht.map((x) => `<span><i style="background:${KLEUR[x.toestand]}"></i>${x.naam}: <b style="color:${KLEUR[x.toestand]}">${x.toestand}</b></span>`).join('') + (goed.length ? `<span><i style="background:${KLEUR['in orde']}"></i>${aandacht.length ? 'Overige' : 'Alle'} onderdelen: <b style="color:${KLEUR['in orde']}">in orde</b></span>` : ''); })()}</div>` : ''}`; }).join('')}</div>
 
-${good.length ? `<h2>Wat goed is</h2><ul class="good">${good.slice(0, 4).map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+${good.length ? T`<h2>Wat goed is</h2><ul class="good">${good.slice(0, 4).map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
 
-<h2>Wat er moet gebeuren</h2>
-${acts.length ? `<table><tr><th style="width:17mm">Prio</th><th>Probleem</th><th>Oplossing</th><th style="width:36mm">Wie lost het op</th></tr>
-${acts.map((a) => { const { naam: t, fg, bg } = prio(a.prioriteit, a.dringend); return `<tr><td><span class="u" style="color:${fg};background:${bg}">${t}</span></td><td>${esc(a.probleem)}${a.n > 1 ? ` <span style="color:#6b7386">(${a.n}×)</span>` : ''}</td><td>${esc(a.advies)}</td><td class="who">${esc(a.wie)}</td></tr>`; }).join('')}</table>`
-    : '<p>Er zijn geen problemen gevonden binnen de afgesproken controles.</p>'}
+<h2>${T`Wat er moet gebeuren`}</h2>
+${acts.length ? T`<table><tr><th style="width:17mm">Prio</th><th>Probleem</th><th>Oplossing</th><th style="width:36mm">Wie lost het op</th></tr>
+${acts.map((a) => { const { naam: t, fg, bg } = prio(a.prioriteit, a.dringend); return `<tr><td><span class="u" style="color:${fg};background:${bg}">${t}</span></td><td>${esc(W(a.probleem))}${a.n > 1 ? ` <span style="color:#6b7386">(${a.n}×)</span>` : ''}</td><td>${esc(W(a.advies))}</td><td class="who">${esc(wieEngels(a.wie))}</td></tr>`; }).join('')}</table>`
+    : T`<p>Er zijn geen problemen gevonden binnen de afgesproken controles.</p>`}
 
-${pt ? `<div class="dos"><div class="do"><b>Volgende stappen</b><ol>
+${pt ? T`<div class="dos"><div class="do"><b>Volgende stappen</b><ol>
 <li>Bezorg het technische rapport en de ticketlijst (bevindingen.csv) aan het ontwikkelteam.</li>
 <li>Plan de tickets met prio Very High, High en Medium in. Wat verwacht gedrag is, komt met een reden op de aanvaard-lijst.</li>
 <li>Vraag na de herstelling een herkeuring: die toont per ticket of het opgelost is.</li></ol></div>
@@ -277,8 +288,8 @@ ${pt ? `<div class="dos"><div class="do"><b>Volgende stappen</b><ol>
 <li>Een wachtwoordmanager, met een apart lang wachtwoord per account.</li>
 <li>Een eigen login per medewerker, geen gedeelde.</li></ul></div></div>`}
 
-<div class="foot">${sc.partial.size ? '* Deels beoordeeld: niet alle tests in deze categorie konden uitgevoerd worden. ' : ''}${okTests}/${judged} ${scan.modus === 'portaal' ? 'testcases slaagden' : 'geteste klantprocessen werkten'}.
-De score is een richtwaarde op basis van de gevonden meldingen en hun ernst; voor Veiligheid telt het zwakste gecontroleerde onderdeel, en een aanwijzing telt voor de helft. "Beperkt gecontroleerd" betekent: niets gevonden, maar niet alles kon bekeken worden; dat onderdeel krijgt geen score. Een waarschuwing is geen bewijs van een beveiligingslek; de keuring meldt alleen wat binnen de afgesproken controles zichtbaar was. Ze is informatief, gebeurde met uw toestemming en geeft geen garantie dat de ${pt ? 'portal' : 'site'} veilig of foutloos is. Beslissingen op basis van dit rapport neemt u zelf; Websitekeuring is daarvoor niet aansprakelijk. Details staan in het technische rapport.</div>
+<div class="foot">${sc.partial.size ? T`* Deels beoordeeld: niet alle tests in deze categorie konden uitgevoerd worden. ` : ''}${okTests}/${judged} ${scan.modus === 'portaal' ? T`testcases slaagden` : 'geteste klantprocessen werkten'}.
+${T`De score is een richtwaarde op basis van de gevonden meldingen en hun ernst; voor Veiligheid telt het zwakste gecontroleerde onderdeel, en een aanwijzing telt voor de helft. "Beperkt gecontroleerd" betekent: niets gevonden, maar niet alles kon bekeken worden; dat onderdeel krijgt geen score. Een waarschuwing is geen bewijs van een beveiligingslek; de keuring meldt alleen wat binnen de afgesproken controles zichtbaar was. Ze is informatief, gebeurde met uw toestemming en geeft geen garantie dat de ${pt ? 'portal' : 'site'} veilig of foutloos is. Beslissingen op basis van dit rapport neemt u zelf; Websitekeuring is daarvoor niet aansprakelijk. Details staan in het technische rapport.`}</div>
 </div></body></html>` };
 }
 
