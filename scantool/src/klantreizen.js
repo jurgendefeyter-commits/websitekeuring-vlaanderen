@@ -1,6 +1,6 @@
 // Vaste klantreizen per sitetype, als voorstel voor testcases.
 // Elke klantreis stopt vlak vóór de laatste klik: er wordt nooit iets besteld, betaald of verstuurd.
-const { TYPES } = require('./sitetype');
+const { TYPES, RE, PROJECTEN, JURIDISCH, isLeadform, isReservatieveld } = require('./sitetype');
 
 const STOP = new Set('de het een en van in op te voor met dat die is zijn aan bij als ook over meer onze ons uw wij welkom home contact pagina product producten winkel shop kopen prijs'.split(' '));
 
@@ -52,8 +52,9 @@ function klantreizen(scan, st, { zoekForm, veilig = false } = {}) {
   }
 
   if (types.includes('reservatie')) {
-    const cta = firstLink(pages, /reserv|boek|booking|afspraak|tickets?/i, origin);
-    const formPage = pages.find((p) => (p.forms || []).some((f) => f.fields.some((x) => ['date', 'datetime-local', 'time'].includes(x.type) || /datum|date|personen|guests/i.test(x.name))));
+    // Eerst een knop die duidelijk over reserveren gaat; pas daarna een ruimere zoektocht (de keurder koos dit type zelf).
+    const cta = firstLink(pages, RE.reserveer, origin) || firstLink(pages, /reserv|boek|booking|afspraak|tickets?/i, origin);
+    const formPage = pages.find((p) => (p.forms || []).some((f) => f.fields.some(isReservatieveld)));
     const widgetPage = pages.find((p) => (p.iframes || []).some((s) => /zenchef|resengo|formitable|thefork|calendly|simplybook|salonized|timify|planyo|eventbrite|ticket/i.test(s)));
     const target = formPage?.url || widgetPage?.url || cta?.href;
     if (target) add('reservatie', { pagina: home?.url, sleutelExtra: target.replace(origin, ''),
@@ -75,11 +76,57 @@ function klantreizen(scan, st, { zoekForm, veilig = false } = {}) {
     }
   }
 
+  if (types.includes('inhoud')) {
+    const artikels = pages.filter((p) => p.artikel?.isArtikel && p.url !== home?.url);
+    const urls = new Set(artikels.map((p) => p.url));
+    const linkt = (p) => (p?.links || []).some((l) => urls.has(l));
+    const lijst = linkt(home) ? home : pages.find((p) => !urls.has(p.url) && linkt(p));
+    const artikel = lijst ? artikels.find((p) => lijst.links.includes(p.url)) : artikels[0];
+    if (artikel) {
+      add('inhoud-artikel', { pagina: (lijst || artikel).url, titel: 'Klantreis content: bezoeker opent een artikel en kan het lezen', goed: 'Artikels openen en zijn leesbaar',
+        waarom: 'Lezen is het doel van een blog of nieuwssite. De test opent een artikel vanuit de lijst en kijkt of er een titel en tekst staan.',
+        data: { lijst: lijst?.url || null, artikel: artikel.url } });
+      add('inhoud-datum', { pagina: artikel.url, prioriteit: 'middel', titel: 'Content: bij een artikel staat wanneer het verscheen', goed: 'Bij artikels staat een datum',
+        waarom: 'Zonder datum weet een lezer niet of de informatie nog klopt. De test noteert ook of er een auteur staat.', data: { artikel: artikel.url } });
+      if (zoekForm && productTerm(artikel)) add('inhoud-zoeken', { pagina: zoekForm.pagina, prioriteit: 'middel', titel: 'Klantreis content: lezer zoekt een artikel en vindt het', goed: 'Artikels zijn te vinden met de zoekfunctie',
+        waarom: `De test zoekt "${productTerm(artikel)}" (uit de titel van een artikel) en verwacht dat artikel in de resultaten.`,
+        data: { selector: zoekForm.selector, term: productTerm(artikel), productUrl: artikel.url, wat: 'artikel' } });
+    } else add('inhoud-artikel', { pagina: home?.url, automatiseerbaar: false, titel: 'Klantreis content: bezoeker opent een artikel en kan het lezen',
+      waarom: 'De scan herkende geen artikelpagina (bv. buiten de bekeken pagina\'s). Voeg een artikel toe als eigen testcase of test met de hand.', data: {} });
+    const rss = pages.flatMap((p) => p.artikel?.rss || []).find((u) => u.startsWith(origin));
+    if (rss) add('inhoud-rss', { pagina: home.url, prioriteit: 'middel', titel: 'Content: de RSS-feed werkt', goed: 'De RSS-feed werkt',
+      waarom: 'De site kondigt een RSS-feed aan. Lezers en andere diensten volgen nieuwe artikels langs die weg.', data: { rss } });
+  }
+
+  if (types.includes('landing') && home) {
+    const f = (home.forms || []).find(isLeadform);
+    add('landing-knop', { pagina: home.url, prioriteit: 'middel', titel: 'Landing page: op een gsm is meteen te zien wat de bezoeker kan doen', goed: 'Op een gsm staat de actie meteen in beeld',
+      waarom: 'Wie via een advertentie komt, beslist in enkele seconden. De test kijkt of de knop of het formulier op gsm-formaat zichtbaar is zonder scrollen.', data: { start: home.url } });
+    if (f) add('landing-formulier', { pagina: home.url, titel: 'Klantreis landing page: bezoeker vult het formulier in tot vlak vóór verzenden', goed: 'Het formulier werkt tot aan het verzenden',
+      waarom: 'Het formulier is het doel van de pagina. De test vult testgegevens in, kijkt of het formulier die aanvaardt en klikt niet op verzenden.',
+      data: { start: home.url, selector: f.id ? `form#${f.id}` : `form >> nth=${f.index}` } });
+    add('landing-campagne', { pagina: home.url, prioriteit: 'middel', titel: 'Landing page: een campagnelink met UTM-codes werkt', goed: 'Campagnelinks komen goed aan',
+      waarom: 'Links in advertenties en nieuwsbrieven krijgen codes mee (utm_source ...). De pagina moet dan gewoon openen en de codes mogen niet verloren gaan bij een doorverwijzing.', data: { start: home.url } });
+  }
+
+  if (types.includes('portfolio') && home) {
+    const nav = (home.navLinks || []).filter((l) => l.href.startsWith(origin)); const inMenu = new Set(nav.map((l) => l.href));
+    const overzicht = pages.find((p) => p.url === nav.find((l) => PROJECTEN.test(`${l.text} ${new URL(l.href).pathname}`))?.href) || home;
+    const kan = (u) => u !== overzicht.url && u !== home.url && !inMenu.has(u) && !JURIDISCH.test(u) && !/contact|over-|about/i.test(new URL(u).pathname) && pages.some((p) => p.url === u);
+    // Liefst een project onder het adres van het overzicht (/werk/project-1), anders een pagina die alleen vanuit het overzicht bereikbaar is.
+    const kandidaten = (overzicht.links || []).filter((u) => u.startsWith(origin) && kan(u));
+    const project = kandidaten.find((u) => overzicht !== home && u.startsWith(overzicht.url.replace(/\/?$/, '/'))) || kandidaten[0];
+    if (project) add('portfolio-project', { pagina: overzicht.url, titel: 'Klantreis portfolio: bezoeker opent een project en ziet het werk', goed: 'Projecten openen en tonen beelden',
+      waarom: 'Een portfolio overtuigt met beelden. De test opent een project vanuit het overzicht en kijkt of de beelden laden.', data: { overzicht: overzicht.url, project } });
+    else add('portfolio-project', { pagina: overzicht.url, automatiseerbaar: false, titel: 'Klantreis portfolio: bezoeker opent een project en ziet het werk',
+      waarom: 'De scan vond geen aparte projectpagina (bv. alles staat op één pagina). Voeg een project toe als eigen testcase of test met de hand.', data: {} });
+  }
+
   // Voor elke site: contact vinden vanaf de startpagina en het menu op een gsm.
   const contact = (home?.navLinks || []).find((l) => /contact/i.test(l.text + ' ' + l.href));
-  if (st.type === 'vitrine' && contact) add('contact', { pagina: home.url, sleutelExtra: contact.href.replace(origin, ''),
-    titel: 'Klantreis company website: bezoeker vindt via het menu hoe u te bereiken bent', goed: 'Via het menu vinden bezoekers hoe ze u bereiken',
-    waarom: 'Bij een company website is contact opnemen het doel. De test klikt in het menu op Contact en kijkt of daar een telefoonnummer, e-mailadres of formulier staat.',
+  if (['vitrine', 'portfolio', 'webapp'].includes(st.type) && contact) add('contact', { pagina: home.url, sleutelExtra: contact.href.replace(origin, ''),
+    titel: `Klantreis ${TYPES[st.type].naam.toLowerCase()}: bezoeker vindt via het menu hoe u te bereiken bent`, goed: 'Via het menu vinden bezoekers hoe ze u bereiken',
+    waarom: 'Wie interesse heeft, moet contact kunnen opnemen. De test klikt in het menu op Contact en kijkt of daar een telefoonnummer, e-mailadres of formulier staat.',
     data: { start: home.url, linkTekst: contact.text, doel: contact.href } });
   if (home && (home.navLinks || []).length) add('gsm-menu', { pagina: home.url, prioriteit: 'middel',
     titel: 'Klantreis gsm: het menu werkt op een smartphone', goed: 'Het menu werkt op een gsm',

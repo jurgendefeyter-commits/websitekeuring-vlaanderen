@@ -69,6 +69,14 @@ async function runKeuring(url, o = {}) {
   console.log('2/5 Sitetype en testcases');
   const stAuto = sitetype(result);
   console.log(`   Sitetype: ${stAuto.naam} (${stAuto.zekerheid})${stAuto.signalen.length ? ` - ${stAuto.signalen.slice(0, 2).join('; ')}` : ''}`);
+  if (stAuto.aanmeldscherm) {
+    console.log('   Deze site bestaat vooral uit een aanmeldscherm. Wat erachter zit, ziet deze keuring niet; daarvoor dient de portalkeuring.');
+    if (interactief && await vraag.jaNee('   Overschakelen naar de portalkeuring? Alleen als de eigenaar daar toestemming voor gaf; je meldt je dan zelf aan.', false)) {
+      try { fs.rmdirSync(runDir); } catch { /* niet leeg: laten staan */ } // er is nog niets in bewaard
+      const r = await require('./portaal').runPortaal(url, { interactief: true });
+      return r ? { ...r, portaal: true } : null;
+    }
+  }
   console.log('3/5 Testcases goedkeuren');
   const keuze = await goedkeuren({ origin: result.origin, stAuto, maak: (st) => identify(result, st, { veilig }), keuzeFile: path.join(hostDir, 'testcases-keuze.json'),
     interactief, herkeuring: !!previous, vraagHergebruik: o.vraagHergebruik !== false });
@@ -93,8 +101,8 @@ async function runKeuring(url, o = {}) {
   fs.writeFileSync(path.join(runDir, 'bevindingen.json'), JSON.stringify(findings, null, 2));
   const prevFindings = previous ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'bevindingen.json'), 'utf8')) : null;
   const prevScan = previous ? JSON.parse(fs.readFileSync(path.join(hostDir, previous, 'scan.json'), 'utf8')) : null;
-  // De vorige keuring kende het blok Privacy en wettelijk nog niet: die meldingen zijn dan niet "nieuw".
-  const compared = compare(findings, prevFindings, { veilig, nieuweControles: prevScan && !prevScan.wettelijk ? /^wet\|/ : null });
+  // De vorige keuring kende het blok Privacy en wettelijk (of de herroepingsknop) nog niet: die meldingen zijn dan niet "nieuw".
+  const compared = compare(findings, prevFindings, { veilig, nieuweControles: prevScan && !prevScan.wettelijk ? /^wet\|/ : prevScan && prevScan.wettelijk.herroepKnop === undefined ? /^wet\|herroepingsknop$/ : null });
   if (compared.overgeslagen?.length) console.log(`   ${compared.overgeslagen.length} meldingen van de vorige keuring zijn in de veilige versie niet opnieuw gecontroleerd.`);
   fs.writeFileSync(path.join(runDir, 'rapport.html'), renderReport({ scan: result, cases, tests, compared, previousRun: prevScan?.scannedAt, unchecked: findings.unchecked, vorigeModus: prevScan ? (prevScan.modus || 'uitgebreid') : null }));
   // Een score van een andere versie (veilig of uitgebreid) is niet vergelijkbaar.

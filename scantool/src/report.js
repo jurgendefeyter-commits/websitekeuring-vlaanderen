@@ -13,7 +13,7 @@ const volgorde = (f) => (f.dringend ? 0 : ({ hoog: 1, middel: 2, laag: 3, 'te be
 const badge = (p, dringend = false) => { const x = prio(p, dringend); return `<span class="b" style="background:${x.bg};color:${x.fg}">${esc(x.naam)}</span>${p === 'te beoordelen' ? L` <span class="meta">te beoordelen</span>` : ''}`; };
 const { scoreSite, SUB, subOf, subNaam } = require('./summary');
 const diep = require('./diep');
-const { typeNaam, typeZekerheid, TYPES } = require('./sitetype');
+const { typeNaam, ookNamen, beperktTekst, typeZekerheid } = require('./sitetype');
 const wettelijk = require('./wettelijk');
 const st = (s) => `<span class="s s-${s}">${esc(W(s))}</span>`;
 
@@ -61,7 +61,7 @@ ${scan.modus === 'veilig' ? `<div class="meta">Veilige versie: alleen gelezen wa
 ${portaal ? L`<div class="meta">Portalkeuring: de keurder meldde zich zelf aan. Daarna werden ${hoofd.length} schermen${subs ? L` en ${subs} ${subs === 1 ? 'tabblad of detailscherm' : 'tabbladen en detailschermen'}` : ''} alleen bekeken; er werd niets aangemaakt, gewijzigd of verzonden.${scan.portaal?.diep?.actief?.stand === 'uitgevoerd' ? L` Op het einde volgden de actieve controles: leesvragen zonder aanmelding, één leesvraag met een vreemde herkomst, en afmelden.` : ''} Namen en gegevens uit de portal zijn niet bewaard.</div>
 <div class="meta">Geteste versie: ${scan.portaal?.versie ? L`<b>${esc(Object.entries(scan.portaal.versie).map(([k, v]) => `${k} ${v}`).join(' · '))}</b> (zoals de portal ze zelf publiceert)` : L`niet bekend (de portal publiceert geen versie, of ze is bij deze scan niet bewaard)`}</div>` : ''}
 ${vorigeModus && vorigeModus !== (scan.modus || 'uitgebreid') ? L`<div class="meta">Let op: de vorige keuring gebruikte de ${vorigeModus === "veilig" ? "veilige" : "uitgebreide"} versie. De vergelijking is daardoor niet volledig.</div>` : ''}
-${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(typeNaam(scan.sitetype))}</b> (${esc(typeZekerheid(scan.sitetype))})${scan.sitetype.ook?.length ? ` · ook ${esc(scan.sitetype.ook.map((t) => TYPES[t]?.naam || t).join(', '))}` : ''} · herkend aan: ${esc(scan.sitetype.signalen.slice(0, 3).join('; '))}</div>` : ''}</header>
+${scan.sitetype ? `<div class="meta">Sitetype: <b>${esc(typeNaam(scan.sitetype))}</b> (${esc(typeZekerheid(scan.sitetype))})${scan.sitetype.ook?.length ? ` · ook ${esc(ookNamen(scan.sitetype).join(', '))}` : ''} · herkend aan: ${esc(scan.sitetype.signalen.slice(0, 3).join('; '))}</div>${beperktTekst(scan.sitetype) ? `<div class="meta">${esc(beperktTekst(scan.sitetype))}</div>` : ''}` : ''}</header>
 
 <div class="cards">
 <div class="card"><div class="v">${hoofd.length}</div><div class="l">${pags} gescand${scan.truncated ? L` (limiet ${scan.maxPages} bereikt)` : ''}${subs ? L`, plus ${subs} ${subs === 1 ? 'tabblad of detailscherm' : 'tabbladen en detailschermen'}` : ''}</div></div>

@@ -42,8 +42,8 @@ const scanVan = (st) => { const s = { origin: 'https://zaak.be', pages: [pagina(
 const verkoop = (s) => w.bevindingen(s).map((f) => f.key).filter((k) => /verkoopvoorwaarden|herroeping/.test(k)).sort();
 
 test('webshopregels alleen voor een webshop die aan consumenten verkoopt', () => {
-  assert.deepStrictEqual(verkoop(scanVan({ type: 'webshop', ook: [] })), ['wet|herroeping', 'wet|verkoopvoorwaarden']);
-  assert.deepStrictEqual(verkoop(scanVan({ type: 'webshop', ook: [], doelgroep: 'consumenten' })), ['wet|herroeping', 'wet|verkoopvoorwaarden']);
+  assert.deepStrictEqual(verkoop(scanVan({ type: 'webshop', ook: [] })), ['wet|herroeping', 'wet|herroepingsknop', 'wet|verkoopvoorwaarden']);
+  assert.deepStrictEqual(verkoop(scanVan({ type: 'webshop', ook: [], doelgroep: 'consumenten' })), ['wet|herroeping', 'wet|herroepingsknop', 'wet|verkoopvoorwaarden']);
   assert.deepStrictEqual(verkoop(scanVan({ type: 'webshop', ook: [], doelgroep: 'bedrijven' })), []);
   assert.deepStrictEqual(verkoop(scanVan({ type: 'vitrine', ook: [] })), []);
   assert.strictEqual(verkooptAanConsumenten({ type: 'offerte', ook: ['webshop'] }), true);

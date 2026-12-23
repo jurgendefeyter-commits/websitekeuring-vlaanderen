@@ -96,6 +96,9 @@ function paginaSignalen() {
     afbeeldingen: beelden.map((i) => (i.currentSrc || i.src).split('?')[0]).slice(0, 80),
     afbeeldingenZonderAlt: beelden.filter((i) => i.getAttribute('alt') === null).map((i) => (i.currentSrc || i.src).split('?')[0]).slice(0, 80),
     herroeping: /herroep|bedenktijd|veertien dagen|14 dagen|14 kalenderdagen|retourneren|retourbeleid|droit de rétractation/i.test(tekst),
+    // Een link of knop om een aankoop online te herroepen. Alleen uitleg ("Herroepingsrecht") of een modelformulier telt niet.
+    herroepKnop: [...document.querySelectorAll('a[href], button, input[type=submit], [role=button]')].map((e) => (e.innerText || e.value || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' '))
+      .find((t) => t.length <= 80 && /(overeenkomst|contract|aankoop|bestelling)( hier| online| nu)? (herroepen|ontbinden|annuleren)|(hier|online|nu) (de |het |uw |je |mijn )?((overeenkomst|contract|aankoop|bestelling) )?herroepen|herroep (hier|nu|online|uw|je|mijn|de|deze)\b|herroepings(knop|functie)|withdraw from (the |this |your )?(contract|purchase)|(me |se )?rétracter (du contrat |de la commande )?ici|renoncer au contrat/i.test(t)) || null,
     toestemmingBron: bron.slice(0, 20000), cookieBlok: !!bannerKandidaat,
     // Tekst van de privacy- of cookiepagina, om na te gaan of de gebruikte diensten erin genoemd worden.
     privacyTekst: /privacy|privé|prive|gegevensbescherming|cookie/i.test(location.pathname + ' ' + document.title) ? tekst.slice(0, 40000).toLowerCase() : null,
@@ -172,7 +175,7 @@ function analyseer(scan) {
 
   return {
     privacy: eerste(privacyLinks), cookiebeleid: eerste(cookieLinks), voorwaarden: eerste(voorwaardenLinks), herroepLink: eerste(herroepLinks),
-    herroepTekst: ok.some((p) => p.wet.herroeping),
+    herroepTekst: ok.some((p) => p.wet.herroeping), herroepKnop: ok.map((p) => p.wet.herroepKnop).find(Boolean) || null,
     ondernemingsnummer: nummer, ongeldigNummer: nummer ? null : ongeldig,
     adres: ok.some((p) => p.wet.adres), email: scan.pages.some((p) => p.hasMail), telefoon: scan.pages.some((p) => p.hasTel),
     contactOpHome: !!(home && (home.hasTel || home.hasMail)), contactInMenu: !!(home?.navLinks || []).some((l) => /contact/i.test(l.text + ' ' + l.href)),
@@ -231,6 +234,13 @@ function bevindingen(scan) {
     klant: 'Nergens staat dat klanten een online aankoop binnen 14 dagen mogen terugsturen, en hoe ze dat doen. Ontbreekt die uitleg, dan kan de bedenktermijn voor de klant tot een jaar langer worden.',
     webbouwer: 'Geen tekst of link over herroeping, retour of bedenktijd gevonden. Art. VI.45 en VI.47 WER (modelformulier voor herroeping).' });
 
+  // Online herroepingsfunctie: verplicht voor online verkoop aan consumenten sinds 14 augustus 2026 (wet van 19 juli 2026).
+  // Een aanwijzing, geen vaststelling: de knop kan in de klantaccount staan, en verse of op maat gemaakte producten vallen erbuiten.
+  // Een oude scan (herroepKnop undefined) keek hier niet naar.
+  if (consument && w.herroepKnop === null) add({ key: 'wet|herroepingsknop', prioriteit: 'middel', zekerheid: 'aanwijzing', titel: 'Geen knop gevonden om een aankoop online te herroepen',
+    klant: 'Sinds 14 augustus 2026 moeten webshops voor particulieren een knop hebben waarmee een klant zijn aankoop online kan herroepen. Op de bekeken pagina\'s staat die niet. Verkoopt u alleen producten zonder herroepingsrecht, zoals verse voeding of maatwerk, dan is de knop niet nodig.',
+    webbouwer: 'Geen link of knop gevonden zoals "Hier de overeenkomst herroepen" op de gescande pagina\'s. Kijk na of ze in de klantaccount staat. Art. VI.61/2 WER (richtlijn 2023/2673): goed zichtbaar tijdens de hele herroepingstermijn, daarna een tweede knop "Herroeping bevestigen" en meteen een ontvangstbevestiging. Uitzonderingen: art. VI.53 WER.' });
+
   const t = w.toegankelijkheid; const tg = [];
   if (t.zoomGeblokkeerd) tg.push(['zoom', 'inzoomen op een gsm is uitgeschakeld', `viewport "${t.viewport}"`]);
   if (!t.lang) tg.push(['taal', 'de taal van de pagina is niet ingesteld, waardoor voorleessoftware de tekst verkeerd uitspreekt', '<html> zonder lang-attribuut']);
@@ -251,13 +261,14 @@ const ADVIES = {
   identiteit: ['Naam, adres en e-mailadres van de onderneming in de voettekst of op de contactpagina zetten.', 'Wie de teksten van de site beheert'],
   verkoopvoorwaarden: ['Verkoopvoorwaarden opstellen en vanuit de voettekst en de kassa linken.', 'Zaakvoerder, eventueel met juridisch advies'],
   herroeping: ['Een pagina over terugsturen en het herroepingsrecht (14 dagen) toevoegen, met het modelformulier.', 'Zaakvoerder en webdeveloper'],
+  herroepingsknop: ['Een duidelijke link "Hier de overeenkomst herroepen" in de voettekst en bij elke bestelling zetten, als uw producten onder het herroepingsrecht vallen.', 'Webdeveloper of het webshopplatform'],
   toegankelijkheid: ['De vermelde punten laten aanpassen; meestal kleine ingrepen in het thema.', 'Webdeveloper'],
 };
 const PROBLEEM = {
   'volgen-zonder-toestemming': 'Bezoekers worden gevolgd nog vóór ze toestemming gaven.', privacyverklaring: 'Er is geen (werkende) privacyverklaring.',
   'privacy-onvolledig': 'De privacyverklaring noemt niet alle gebruikte diensten.', ondernemingsnummer: 'Het ondernemingsnummer ontbreekt of klopt niet.',
   identiteit: 'Niet alle verplichte contactgegevens staan op de site.', verkoopvoorwaarden: 'De webshop heeft geen verkoopvoorwaarden.',
-  herroeping: 'De webshop legt het herroepingsrecht niet uit.', toegankelijkheid: 'Enkele eenvoudige punten maken de site moeilijker voor wie slecht ziet.',
+  herroeping: 'De webshop legt het herroepingsrecht niet uit.', herroepingsknop: 'Er is geen knop gevonden om een aankoop online te herroepen.', toegankelijkheid: 'Enkele eenvoudige punten maken de site moeilijker voor wie slecht ziet.',
 };
 function regel(f) {
   const sub = f.key.split('|')[1];
@@ -271,7 +282,7 @@ const ONDERDELEN = [
   { id: 'toestemming', naam: 'Toestemming en volgen', sleutels: ['volgen-zonder-toestemming'] },
   { id: 'privacy', naam: 'Privacyverklaring', sleutels: ['privacyverklaring', 'privacy-onvolledig'] },
   { id: 'identiteit', naam: 'Wie zit erachter', sleutels: ['ondernemingsnummer', 'identiteit'] },
-  { id: 'verkoop', naam: 'Verkoopregels webshop', sleutels: ['verkoopvoorwaarden', 'herroeping'] },
+  { id: 'verkoop', naam: 'Verkoopregels webshop', sleutels: ['verkoopvoorwaarden', 'herroeping', 'herroepingsknop'] },
   { id: 'toegankelijk', naam: 'Basis-toegankelijkheid', sleutels: ['toegankelijkheid'] },
 ];
 function overzicht(scan, findings) {
@@ -302,6 +313,8 @@ function overzicht(scan, findings) {
         : !webshop ? (w.voorwaarden ? 'Geen webshop; er zijn wel voorwaarden.' : 'Geen webshop: niet verplicht, wel nuttig bij offertes.') : w.voorwaarden ? `Ja: "${w.voorwaarden.text}".` : 'Niet gevonden.' },
     { onderdeel: 'verkoop', vraag: 'Legt de webshop uit hoe klanten iets terugsturen (14 dagen)?', ok: !heeft('herroeping'), nvt: !consument,
       uitleg: b2b ? 'Niet van toepassing: het herroepingsrecht geldt alleen voor consumenten.' : !webshop ? 'Geen webshop.' : heeft('herroeping') ? 'Niet gevonden.' : 'Ja.' },
+    { onderdeel: 'verkoop', vraag: 'Is er een knop om een aankoop online te herroepen?', ok: !!w.herroepKnop, nvt: !consument || w.herroepKnop === undefined,
+      uitleg: b2b ? 'Niet van toepassing: geldt alleen voor verkoop aan consumenten.' : !webshop ? 'Geen webshop.' : w.herroepKnop ? `Ja: "${w.herroepKnop}".` : w.herroepKnop === undefined ? 'Niet nagekeken in deze keuring.' : 'Niet gevonden op de bekeken pagina\'s. Niet nodig voor producten zonder herroepingsrecht (bv. verse voeding, maatwerk).' },
     { onderdeel: 'toegankelijk', vraag: 'Kan een bezoeker op de gsm inzoomen?', ok: !w.toegankelijkheid.zoomGeblokkeerd,
       uitleg: w.toegankelijkheid.zoomGeblokkeerd ? `Nee, inzoomen is uitgeschakeld.` : 'Ja.' },
     { onderdeel: 'toegankelijk', vraag: 'Hebben afbeeldingen en formuliervelden een beschrijving?', ok: !(w.toegankelijkheid.afbeeldingen >= 3 && w.toegankelijkheid.afbeeldingenZonderAlt / w.toegankelijkheid.afbeeldingen > 0.2) && !w.toegankelijkheid.veldenZonderLabel,

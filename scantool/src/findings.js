@@ -20,6 +20,14 @@ const IMPACT_REIS = {
   reservatie: 'Een klant die wil reserveren, raakt niet tot aan het bevestigen van de reservatie.',
   offerte: 'Een klant die een offerte wil aanvragen, kan het aanvraagformulier niet volledig invullen.',
   contact: 'Een bezoeker vindt via het menu niet hoe hij of zij u kan bereiken.',
+  'inhoud-artikel': 'Een lezer kan een artikel niet openen of lezen.',
+  'inhoud-datum': 'Bij een artikel staat geen datum. Lezers weten niet of de informatie nog klopt.',
+  'inhoud-zoeken': 'Wie een artikel zoekt, vindt het niet.',
+  'inhoud-rss': 'De RSS-feed werkt niet. Lezers en diensten die uw site volgen, krijgen geen nieuwe artikels.',
+  'landing-knop': 'Op een gsm ziet een bezoeker niet meteen wat hij of zij kan doen. Een deel haakt dan af.',
+  'landing-formulier': 'Een bezoeker kan het formulier niet volledig invullen. De pagina mist dan haar doel.',
+  'landing-campagne': 'Een link uit een advertentie of nieuwsbrief komt niet goed aan. U kunt uw campagne dan niet meten, of bezoekers zien een andere pagina.',
+  'portfolio-project': 'Een bezoeker kan een project niet openen of ziet de beelden niet.',
   'gsm-menu': 'Op een gsm werkt het menu niet goed. Meer dan de helft van de bezoekers gebruikt een gsm.',
 };
 

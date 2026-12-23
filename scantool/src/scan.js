@@ -179,11 +179,21 @@ async function scan(startUrl, opts = {}) {
             .filter((x) => /winkelmand|winkelwagen|mandje|\bcart\b|afrekenen|checkout|kassa|bestel|koop|shop|winkel|reserv|boek|booking|afspraak|tickets?|offerte|prijsaanvraag|prijsopgave|bestek|vrijblijvend/i.test(x.text + ' ' + x.href))
             .slice(0, 40),
           kernwoorden: [...new Set((document.body.innerText.toLowerCase().match(/afhalen|afhaling|click\s*(&|and|en)\s*collect|levering|verzendkosten|winkelmandje|in mandje|reserveren|reservatie|reservering|beschikbaarheid|afspraak maken|tickets|offerte|prijsaanvraag|prijsofferte|vrijblijvend|bestek|gratis verplaatsing/g) || []).map((w) => w.replace(/\s+/g, ' ')))],
+          // Artikels (blog, nieuws): is deze pagina zelf een artikel, hoeveel artikels met een datum staan erop, en welke RSS-feed.
+          artikel: (() => {
+            const types = []; const lees = (x) => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(lees); types.push(...[].concat(x['@type'] || [])); lees(x['@graph']); };
+            for (const s of document.querySelectorAll('script[type="application/ld+json"]')) { try { lees(JSON.parse(s.textContent)); } catch { /* ongeldig */ } }
+            const lijst = [...document.querySelectorAll('article')].filter((a) => a.querySelector('a[href]') && (a.querySelector('time') || /\b\d{1,2}[ ./-]([a-z]{3,9}\.?|\d{1,2})[ ./-]\d{4}\b/i.test(a.innerText))).length;
+            return { isArtikel: types.some((t) => /^(Article|NewsArticle|BlogPosting|ReportageNewsArticle)$/.test(t)) || !!document.querySelector('meta[property="article:published_time"]') || /\bsingle-post\b/.test(document.body.className),
+              lijst, rss: [...document.querySelectorAll('link[rel~=alternate][type="application/rss+xml"], link[rel~=alternate][type="application/atom+xml"]')].map((l) => l.href).slice(0, 3) };
+          })(),
+          // Hoeveel plaatsen het menu heeft, ook links naar een deel van dezelfde pagina (#diensten); de link naar de startpagina telt niet.
+          menuItems: new Set([...document.querySelectorAll('a[href]')].filter((a) => inNav(a) && !/^(tel|mailto):/.test(a.href)).map((a) => a.href.replace(location.origin, '')).filter((h) => h !== '/' && h !== '#' && h !== location.pathname)).size,
           html: [...document.querySelectorAll('script[src], link[href]')].map((e) => e.src || e.href).join(' ').slice(0, 5000),
         };
       });
       if (pages.length === 0) rec.platform = detectPlatform(info.generator + ' ' + info.html);
-      Object.assign(rec, { title: info.title, h1: info.h1, images: info.images, forms: info.forms, buttons: info.buttons, hasTel: info.hasTel, hasMail: info.hasMail, words: info.words,
+      Object.assign(rec, { title: info.title, h1: info.h1, images: info.images, forms: info.forms, buttons: info.buttons, hasTel: info.hasTel, hasMail: info.hasMail, words: info.words, artikel: info.artikel, menuItems: info.menuItems,
         bodyClass: info.bodyClass, iframes: info.iframes, ctas: info.ctas.map((x) => ({ text: x.text, href: normalize(x.href, url) })), kernwoorden: info.kernwoorden, diensten: herkenDiensten(info.html + ' ' + info.iframes.join(' ') + ' ' + info.bodyClass) });
       // Privacy en wettelijke vermeldingen: links, ondernemingsnummer, adres, cookiebanner, toegankelijkheid (alleen lezen).
       if (rec.status < 400) rec.wet = await page.evaluate(wettelijk.paginaSignalen).catch(() => null);

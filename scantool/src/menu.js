@@ -51,8 +51,7 @@ async function nieuweKeuring() {
   if (!(await jaNee('Gaf de eigenaar toestemming om deze site te keuren?', false))) { console.log('Keur alleen sites waarvoor de eigenaar toestemming gaf.'); return; }
   if (portaal) return portalKeuring(url);
   if (vorigeRun(hostDirVan(url))) console.log('Deze site werd al eerder gekeurd: dit wordt een herkeuring.');
-  await runKeuring(url, { ...(await opties()), interactief: true });
-  await naKeuring(url);
+  await naKeuring(url, await runKeuring(url, { ...(await opties()), interactief: true }));
 }
 
 async function portalKeuring(url) {
@@ -67,11 +66,12 @@ async function herkeuring() {
   const url = d.url || await vraag(`Adres van ${d.naam}: `);
   if (!url) return;
   if (d.portaal) return portalKeuring(url); // een portal blijft een portalkeuring, welke versie ook gekozen is
-  await runKeuring(url, { ...(await opties()), interactief: true });
-  await naKeuring(url);
+  await naKeuring(url, await runKeuring(url, { ...(await opties()), interactief: true }));
 }
 
-async function naKeuring(url) {
+async function naKeuring(url, r) {
+  // Tijdens de keuring overgeschakeld naar de portalkeuring: dan staat het rapport in een andere map.
+  if (r?.portaal) { if (await jaNee('Map met het rapport openen?', true)) openen(r.runDir); return; }
   const dir = hostDirVan(url); const last = vorigeRun(dir);
   if (last && await jaNee('Map met het rapport openen?', true)) openen(path.join(dir, last));
 }
@@ -117,9 +117,9 @@ async function rapporten() {
 
 async function demo() {
   console.log('\nDe testsite draait op deze pc op http://localhost:4321 en bevat bewuste fouten.');
-  console.log('  1  Vereniging (company website met contactformulier)\n  2  Webshop (slager met afhaling)\n  3  Quote request website (installateur)\n  4  Booking website (restaurant)\n  5  Portal met login (portalkeuring)');
+  console.log('  1  Vereniging (company website met contactformulier)\n  2  Webshop (slager met afhaling)\n  3  Quote request website (installateur)\n  4  Booking website (restaurant)\n  5  Portal met login (portalkeuring)\n  6  Content website (blog)\n  7  Landing page\n  8  Portfolio');
   const k = await vraag('Welke testsite? [1] ', '1');
-  const type = { 2: 'webshop', 3: 'offerte', 4: 'reservatie' }[k] || null;
+  const type = { 2: 'webshop', 3: 'offerte', 4: 'reservatie', 6: 'inhoud', 7: 'landing', 8: 'portfolio' }[k] || null;
   const hersteld = await jaNee('De herstelde versie (zonder de meeste fouten)?', false);
   if (k === '5') {
     console.log('\nMeld je aan met de testgegevens die op het aanmeldscherm staan.');
@@ -138,8 +138,9 @@ function hulp() {
   console.log(`
 Zo werkt een keuring
   1. De tool doorloopt de site zoals een bezoeker (alleen lezen, niets invullen of versturen).
-  2. Ze herkent het soort site (webshop, booking website, quote request website of company website)
-     en stelt testcases voor, met vaste klantreizen voor dat soort site.
+  2. Ze herkent het soort site (webshop, booking website, quote request website, content website,
+     landing page, portfolio of company website). Jij bevestigt het hoofdtype en de extra types.
+     Ze stelt testcases voor, met vaste klantreizen voor dat soort site.
   3. Jij kijkt de testcases na: aan- of uitvinken, sitetype corrigeren, eigen testcases toevoegen.
   In de veilige versie leest de tool alleen wat een bezoeker ziet: geen gevoelige adressen,
   geen lege formulieren, niets in een mandje, en een trage crawl.

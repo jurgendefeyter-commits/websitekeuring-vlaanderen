@@ -15,12 +15,19 @@ for (const c of cases) {
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
 
     if (c.type === 'klantreis') {
-      if (c.reis === 'webshop-zoeken') await reis.webshopZoeken(page, c);
+      if (c.reis === 'webshop-zoeken' || c.reis === 'inhoud-zoeken') await reis.webshopZoeken(page, c);
       if (c.reis === 'webshop-bestellen') await reis.webshopBestellen(page, c, log);
       if (c.reis === 'webshop-bestellen-veilig') await reis.webshopVeilig(page, c);
       if (c.reis === 'reservatie' || c.reis === 'offerte') await reis.formulierReis(page, c, c.reis);
       if (c.reis === 'contact') await reis.contact(page, c);
       if (c.reis === 'gsm-menu') await reis.gsmMenu(browser, c, userAgent);
+      if (c.reis === 'inhoud-artikel') await reis.inhoudArtikel(page, c);
+      if (c.reis === 'inhoud-datum') await reis.inhoudDatum(page, c);
+      if (c.reis === 'inhoud-rss') await reis.inhoudRss(page, c);
+      if (c.reis === 'landing-knop') await reis.landingKnop(browser, c, userAgent);
+      if (c.reis === 'landing-formulier') await reis.landingFormulier(page, c);
+      if (c.reis === 'landing-campagne') await reis.landingCampagne(page, c);
+      if (c.reis === 'portfolio-project') await reis.portfolioProject(page, c);
       if (log.geblokkeerd.length) test.info().annotations.push({ type: 'geblokkeerd', description: log.geblokkeerd.slice(0, 5).join(' | ') });
       return;
     }
