@@ -132,7 +132,7 @@ function regel(f, platform) {
   if (k.startsWith('link|')) return { cat: 'werking', groep: 'link', probleem: 'Er zijn links die naar een foutpagina leiden.', advies: 'Links aanpassen, de pagina of het document terugplaatsen, of een doorverwijzing instellen.', wie: 'Webdeveloper of wie de inhoud beheert' };
   if (k.startsWith('ontbreekt|afbeelding')) return { cat: 'werking', groep: 'ontbreekt-afb', probleem: 'Er ontbreken afbeeldingen.', advies: 'Afbeeldingen opnieuw uploaden of de verwijzing verwijderen.', wie: 'Wie de inhoud beheert' };
   if (k.startsWith('ontbreekt|') || k.startsWith('script|')) return { cat: 'werking', groep: 'technisch', probleem: f.portaal ? 'Op sommige schermen lopen scripts vast of ontbreken bestanden.' : 'Op de pagina\'s ontbreken bestanden of lopen scripts vast.', advies: f.portaal ? 'De scriptfouten uit het technische rapport nabootsen en herstellen.' : 'Opruimen na de laatste update van de site of paginabouwer, ontbrekende onderdelen herstellen.', wie: 'Webdeveloper' };
-  if (k === 'traag') return { cat: 'snelheid', groep: k, probleem: f.portaal ? 'Sommige schermen laden traag.' : 'De pagina\'s laden traag.', advies: f.portaal ? 'De trage schermen nakijken: trage API-oproepen, grote bestanden of ontbrekende caching.' : 'Afbeeldingen verkleinen, caching en compressie aanzetten, overbodige plugins en bestanden verwijderen.', wie: 'Webdeveloper, eventueel met de hostingpartij' };
+  if (k === 'traag') return { cat: 'snelheid', groep: k, probleem: f.portaal ? f.klant : 'De pagina\'s laden traag.', advies: f.portaal ? (f.aantal === 1 ? 'Het trage scherm nakijken: trage API-oproepen, grote bestanden of ontbrekende caching.' : 'De trage schermen nakijken: trage API-oproepen, grote bestanden of ontbrekende caching.') : 'Afbeeldingen verkleinen, caching en compressie aanzetten, overbodige plugins en bestanden verwijderen.', wie: 'Webdeveloper, eventueel met de hostingpartij' };
   if (k === 'header|csp-report-only') return { cat: 'veiligheid', groep: k, probleem: 'De Content-Security-Policy is ingesteld, maar staat op report-only en wordt dus niet afgedwongen.', advies: f.meldadres === false ? 'Een meldadres toevoegen of de policy in een testomgeving nakijken, en ze daarna afdwingend instellen (Content-Security-Policy in plaats van alleen Report-Only).' : 'De gemelde overtredingen nakijken en daarna de policy afdwingend instellen (Content-Security-Policy in plaats van alleen Report-Only).', wie: hosted ? `Platform (${platform.naam}), via webdeveloper` : 'Webdeveloper' };
   if (k.startsWith('header|')) return { cat: 'veiligheid', groep: 'header', probleem: 'Enkele aanbevolen beveiligingsinstellingen ontbreken.', advies: hosted ? 'Deze instellingen worden door het platform beheerd. Navragen of ze ingesteld kunnen worden; zo niet, is dit een aanvaardbaar risico.' : 'De ontbrekende beveiligingsheaders instellen op de server. Dit is meestal een kleine ingreep.', wie: hosted ? `Platform (${platform.naam}), via webdeveloper` : 'Hostingpartij of webdeveloper' };
   if (k.startsWith('cert|')) return { cat: 'veiligheid', groep: 'cert', probleem: 'Het websitecertificaat vervalt binnenkort.', advies: 'Automatische verlenging van het certificaat laten instellen of nakijken.', wie: 'Hostingpartij' };
@@ -187,8 +187,17 @@ function actions(findings, platform) {
   const g = new Map();
   for (const f of findings) {
     const r = rule(f, platform);
-    if (!g.has(r.groep)) g.set(r.groep, { ...r, prioriteit: f.prioriteit, n: 0 });
-    const a = g.get(r.groep); a.n += f.aantal || 1; if (order[f.prioriteit] < order[a.prioriteit]) a.prioriteit = f.prioriteit; if (f.dringend) a.dringend = true;
+    if (!g.has(r.groep)) g.set(r.groep, { ...r, prioriteit: f.prioriteit, n: 0, fs: [] });
+    const a = g.get(r.groep); a.fs.push(f); a.n += f.aantal || 1; if (order[f.prioriteit] < order[a.prioriteit]) a.prioriteit = f.prioriteit; if (f.dringend) a.dringend = true;
+  }
+  // Bij een portal zegt de samenvatting precies om hoeveel schermen het gaat: "sommige schermen" is te zwaar voor één scherm.
+  const t = g.get('technisch');
+  if (t && t.fs[0].portaal) {
+    const s = t.fs.filter((f) => f.key.startsWith('script|')); const m = t.fs.length - s.length; const namen = s.map((f) => f.scherm || f.pagina);
+    if (s.length) {
+      t.probleem = (s.length === 1 ? T`Op het scherm ${namen[0]} loopt een script vast` : T`Op ${s.length} schermen loopt een script vast: ${namen.slice(0, 3).join(', ')}${s.length > 3 ? T` en andere` : ''}`) + (m ? T`, en er ontbreken bestanden` : '') + '.';
+      if (s.length === 1) t.advies = 'De scriptfout nabootsen met de stappen uit het technische rapport en herstellen.';
+    } else { t.probleem = m === 1 ? T`Een bestand dat de portal nodig heeft, ontbreekt.` : T`${m} bestanden die de portal nodig heeft, ontbreken.`; t.advies = 'De ontbrekende bestanden terugplaatsen of de verwijzing verwijderen.'; }
   }
   // Wat dezelfde dag gemeld moet worden, staat altijd bovenaan.
   return [...g.values()].sort((a, b) => (b.dringend ? 1 : 0) - (a.dringend ? 1 : 0) || order[a.prioriteit] - order[b.prioriteit]);
@@ -203,7 +212,7 @@ function renderSummary({ scan, findings, tests, cases, previousScores, maxActies
   const allActs = actions(findings, scan.platform);
   const acts = allActs.slice(0, maxActies);
   const rest = allActs.slice(maxActies);
-  if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: T`Nog ${rest.length} ${rest.length === 1 ? T`kleiner punt` : T`kleinere punten`}: ${rest.slice(0, 3).map((a) => W(a.probleem).replace(/\.$/, '')).join('; ')}${rest.length > 3 ? T`; en meer` : ''}.`, advies: T`Zie het technische rapport voor de details per punt.`, wie: [...new Set(rest.flatMap((a) => [/webdeveloper/i.test(a.wie) && T`Webdeveloper`, /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && T`Hostingpartij`, /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && T`Inhoudsbeheerder`, /ontwikkelteam/i.test(a.wie) && T`Ontwikkelteam`, /platformteam/i.test(a.wie) && T`Platformteam`, /platform\b(?!team)/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
+  if (rest.length) acts.push({ prioriteit: rest[0].prioriteit, probleem: T`Nog ${rest.length} ${['hoog', 'middel'].includes(rest[0].prioriteit) || rest[0].dringend ? (rest.length === 1 ? T`ander punt` : T`andere punten`) : rest.length === 1 ? T`kleiner punt` : T`kleinere punten`}: ${rest.slice(0, 3).map((a) => W(a.probleem).split(/(?<=[.!?])\s+(?=[A-Z])/)[0].replace(/\.$/, '')).join('; ')}${rest.length > 3 ? T`; en meer` : ''}.`, advies: T`Zie het technische rapport voor de details per punt.`, wie: [...new Set(rest.flatMap((a) => [/webdeveloper/i.test(a.wie) && T`Webdeveloper`, /hosting/i.test(a.wie) && !/e-mail/i.test(a.wie) && T`Hostingpartij`, /e-mail/i.test(a.wie) && 'E-mailbeheerder', /inhoud|teksten/i.test(a.wie) && T`Inhoudsbeheerder`, /ontwikkelteam/i.test(a.wie) && T`Ontwikkelteam`, /platformteam/i.test(a.wie) && T`Platformteam`, /platform\b(?!team)/i.test(a.wie) && 'Platform'].filter(Boolean)))].join(', '), n: 1 });
   const secHoog = sc.per.veiligheid.items.some((x) => x.f.prioriteit === 'hoog');
   const date = new Date(scan.scannedAt).toLocaleDateString(huidig() === 'en' ? 'en-GB' : 'nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long' });
   const delta = previousScores ? sc.total - previousScores.total : null;
@@ -216,7 +225,7 @@ function renderSummary({ scan, findings, tests, cases, previousScores, maxActies
   const pt = scan.modus === 'portaal';
   if (scan.httpsRedirect?.ok) good.push(T`${pt ? T`Gebruikers` : 'Bezoekers'} worden naar de beveiligde versie (https) gestuurd`);
   if (!findings.some((f) => f.key.startsWith('mixed|'))) good.push(T`Geen onbeveiligde onderdelen op de ${pt ? 'schermen' : 'pagina\'s'}`);
-  if (!findings.some((f) => f.key.startsWith('script|'))) good.push(T`Geen scriptfouten gevonden`);
+  if (!pt && !findings.some((f) => f.key.startsWith('script|'))) good.push(T`Geen scriptfouten gevonden`); // bij een portal zegt de testcase dit al
   const w = scan.wettelijk;
   if (w && w.diensten.some((d) => ['statistiek', 'advertentie', 'gedrag'].includes(d.soort)) && !findings.some((f) => f.key === 'wet|volgen-zonder-toestemming')) good.splice(1, 0, 'Statistieken starten pas na toestemming van de bezoeker');
   if (w?.ondernemingsnummer && w?.privacy && !findings.some((f) => /^wet\|(privacyverklaring|ondernemingsnummer)$/.test(f.key))) good.push('Privacyverklaring en ondernemingsnummer staan op de site');

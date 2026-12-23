@@ -3,6 +3,8 @@ const { L, W, G, H, V, huidig } = require('./taal');
 const fs = require('fs'); const path = require('path');
 const LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')).toString('base64');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Een adres mag afbreken na een schuine streep, niet midden in een woord.
+const zacht = (s) => esc(s).replace(/(?<=[^\s/])\/(?=[^\s/])/g, '/<wbr>');
 const fmt = (iso) => new Date(iso).toLocaleString(huidig() === 'en' ? 'en-GB' : 'nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'long', timeStyle: 'short' });
 const { prio } = require('./prio');
 // Volgorde in de tabel voor de zaakvoerder: Very High eerst, dan High, Medium en Low.
@@ -39,7 +41,8 @@ img.logo{height:40px;width:auto;display:block;margin-bottom:14px}.eyebrow{font-s
 .card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}.card .v{font-size:26px;font-weight:650}.card .l{color:var(--mute);font-size:13px}
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}
 th,td{text-align:left;min-width:70px;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#eef1f5;font-weight:600;font-size:13px}
-tr:last-child td{border-bottom:0}code,.mono{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
+tr:last-child td{border-bottom:0}code,.mono{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}td.adr{min-width:150px}td.adr.lang{min-width:215px}
+tr{break-inside:avoid}tr:has(th){break-after:avoid}h2,h3{break-after:avoid}details>ul{columns:3;column-gap:24px;margin:6px 0;padding-left:18px}
 .b,.s{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
 .b-hoog{background:#fde2e1;color:#9b1c1c}.b-middel{background:#fdefd8;color:#8a4b00}.b-laag{background:#e6eef7;color:#1f4f7a}.b-te-beoordelen{background:#eceef2;color:#4a5160}
 .s-nieuw{background:#fde2e1;color:#9b1c1c}.s-open{background:#fdefd8;color:#8a4b00}.s-hersteld{background:#dcf3e3;color:#1c6b3a}.s-gevonden{background:#eceef2;color:#4a5160}
@@ -47,7 +50,7 @@ tr:last-child td{border-bottom:0}code,.mono{font:12.5px ui-monospace,SFMono-Regu
 ol.fb{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 14px 14px 36px}ol.fb li{margin:6px 0}
 @page{size:A4;margin:14mm}@media print{body{background:#fff}main{padding:0}details{display:block}}
 details{margin-top:8px}summary{cursor:pointer;color:var(--accent)}
-.tk{background:#fff;border:1px solid var(--line);border-radius:8px;margin:14px 0;overflow:hidden;break-inside:avoid}.tk h3{margin:0;padding:10px 12px;font-size:15px;background:#eef1f5;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.tk{background:#fff;border:1px solid var(--line);border-radius:8px;margin:12px 0;overflow:hidden;-webkit-box-decoration-break:clone;box-decoration-break:clone}.tk .kop{break-after:avoid;margin:0;padding:6px 12px;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line)}.tk th,.tk td{padding:6px 12px}.tk h3{margin:0;padding:10px 12px;font-size:15px;background:#eef1f5;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
 .tk table{border:0;border-radius:0}.tk th{width:128px;background:none;color:var(--mute);font-weight:600}.tk ol{margin:0;padding-left:18px}.tk .nr{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--accent)}
 .d-gecontroleerd{color:#1c6b3a;font-weight:600}.d-deels{color:#b45d00;font-weight:600}.d-niet{color:#5b6475;font-weight:600}img.shot{max-width:100%;border:1px solid var(--line);margin-top:6px}
 </style></head><body><main>
@@ -70,8 +73,8 @@ ${previousRun ? L`<div class="card"><div class="v" style="color:#1c6b3a">${fixed
 
 <h2>${portaal ? L`Overzicht van de bevindingen` : 'Samenvatting voor de zaakvoerder'}</h2>
 ${cur.length || fixed.length ? L`<table><tr>${portaal ? '<th>Ticket</th>' : ''}<th>Prioriteit</th><th>Wat er aan de hand is</th><th>${portaal ? L`Scherm` : 'Pagina'}</th><th>Status</th></tr>
-${[...cur].sort((x, y) => volgorde(x) - volgorde(y)).map((f) => `<tr>${portaal ? `<td class="mono">${esc(f.nummer || '')}</td>` : ''}<td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st(f.status)}</td></tr>`).join('')}
-${fixed.map((f) => `<tr>${portaal ? `<td class="mono">${esc(f.nummer || '')}</td>` : ''}<td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono">${esc(f.pagina)}</td><td>${st('hersteld')}</td></tr>`).join('')}</table>`
+${[...cur].sort((x, y) => volgorde(x) - volgorde(y)).map((f) => `<tr>${portaal ? `<td class="mono">${esc(f.nummer || '')}</td>` : ''}<td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono adr">${zacht(f.pagina)}</td><td>${st(f.status)}</td></tr>`).join('')}
+${fixed.map((f) => `<tr>${portaal ? `<td class="mono">${esc(f.nummer || '')}</td>` : ''}<td>${badge(f.prioriteit, f.dringend)}</td><td>${esc(f.klant)}</td><td class="mono adr">${zacht(f.pagina)}</td><td>${st('hersteld')}</td></tr>`).join('')}</table>`
     : L`<p class="ok">Binnen de afgesproken controles werden geen problemen gevonden.</p>`}
 ${aanvaard.length ? L`<h3 style="font-size:16px;margin:20px 0 8px">Aanvaard of verwacht</h3>
 <p class="meta">Deze punten vond de keuring opnieuw, maar het team markeerde ze als verwacht gedrag of als aanvaard risico. Ze tellen niet mee in de score.</p>
@@ -117,7 +120,7 @@ ${scan.cert && !scan.cert.viaProxy && scan.cert.daysLeft !== undefined ? L`<div 
 <div class="card"><div class="v">${scan.cert?.viaProxy ? '–' : scan.cert?.daysLeft ?? '–'}</div><div class="l">dagen geldig certificaat</div></div>`}
 </div>
 <details><summary>Alle gescande ${pags} (${scan.pages.length})</summary><table><tr><th>${portaal ? L`Scherm` : 'Pagina'}</th><th>Status</th><th>${portaal ? L`Na herladen` : 'Laadtijd'}</th>${portaal ? L`<th>Bij wisselen</th>` : ''}<th>Titel</th></tr>
-${scan.pages.map((p) => `<tr><td class="mono">${esc(p.url.replace(o, '') || '/')}</td><td>${p.status || 'fout'}</td><td>${p.sub ? '–' : `${p.loadMs} ms${p.metingen?.length === 3 ? L` <span class="meta">(middelste van 3)</span>` : ''}`}</td>${portaal ? `<td>${p.sub ? '–' : p.wisselMs != null ? `${p.wisselMs} ms` : L`<span class="meta">niet gemeten</span>`}</td>` : ''}<td>${esc(p.sub ? p.naam : p.title)}</td></tr>`).join('')}</table>
+${scan.pages.map((p) => `<tr><td class="mono adr">${zacht(p.url.replace(o, '') || '/')}</td><td>${p.status || 'fout'}</td><td>${p.sub ? '–' : `${p.loadMs} ms${p.metingen?.length === 3 ? L` <span class="meta">(middelste van 3)</span>` : ''}`}</td>${portaal ? `<td>${p.sub ? '–' : p.wisselMs != null ? `${p.wisselMs} ms` : L`<span class="meta">niet gemeten</span>`}</td>` : ''}<td>${esc(p.sub ? p.naam : p.title)}</td></tr>`).join('')}</table>
 ${portaal ? L`<p class="meta">Na herladen: tijd tot de pagina geladen is na een volledige herlaadbeurt. Bij wisselen: tijd tot de laatste gegevensvraag beantwoord is wanneer een gebruiker binnen de portal naar dit scherm gaat.</p>` : ''}</details>
 
 ${apiSection(scan)}
@@ -155,9 +158,10 @@ ${portaal ? '' : `<h2>Uw mening telt</h2>
 function ticketKaart(f) {
   const t = f.ticket || {}; const rij = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '');
   return `<div class="tk"><h3><span class="nr">${esc(f.nummer || '')}</span><span>${esc(t.titel || f.titel || f.klant)}</span><span>${badge(f.prioriteit, f.dringend)} ${st(f.status)}${f.zekerheid === 'aanwijzing' ? L` <span class="meta">aanwijzing</span>` : ''}${f.aanvaard ? ` <span class="meta">${esc(f.aanvaard.status)}</span>` : ''}</span></h3>
-<table>${rij(L`Wat`, esc(f.klant))}${rij(L`Dienst`, esc((t.dienst || []).join(', ')))}${rij(L`Scherm`, `<span class="mono">${esc(f.pagina)}</span>`)}
-${rij(L`Nabootsen`, t.stappen?.length ? `<ol>${t.stappen.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '')}${rij(L`Verwacht`, esc(t.verwacht))}${rij(L`Gezien`, `<code>${esc(f.webbouwer)}</code>`)}
-${rij(L`Advies`, esc(t.advies))}${rij(L`Klaar wanneer`, esc(t.klaar))}${rij(L`Referentie`, f.norm?.length ? esc(f.norm.join(' · ')) : '')}${rij(L`Ernst`, esc(f.reden))}${rij(L`Categorie`, esc(W(f.categorie) + (f.categorie === 'Beveiliging' ? ` · ${subNaam(SUB.find((x) => x.id === subOf(f.key)), 'portaal')}` : '')))}
+<p class="kop">${[t.dienst?.length ? `${L`Dienst`}: ${esc(t.dienst.join(', '))}` : '', `${L`Scherm`}: <span class="mono">${zacht(f.pagina)}</span>`, `${L`Categorie`}: ${esc(W(f.categorie) + (f.categorie === 'Beveiliging' ? ` · ${subNaam(SUB.find((x) => x.id === subOf(f.key)), 'portaal')}` : ''))}`].filter(Boolean).join(' &nbsp;·&nbsp; ')}</p>
+<table>${rij(L`Wat`, esc(f.klant))}
+${rij(L`Nabootsen`, t.stappen?.length ? `<ol>${t.stappen.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '')}${rij(L`Verwacht`, esc(t.verwacht))}${rij(L`Gezien`, `<code>${zacht(f.webbouwer)}</code>`)}
+${rij(L`Advies`, esc(t.advies))}${rij(L`Klaar wanneer`, esc(t.klaar))}${rij(L`Referentie`, f.norm?.length ? esc(f.norm.join(' · ')) : '')}${rij(L`Ernst`, esc(f.reden))}
 ${f.aanvaard ? rij(L`Beslissing`, esc(`${f.aanvaard.status}: ${f.aanvaard.reden}${f.aanvaard.door ? ` (${[f.aanvaard.door, f.aanvaard.datum].filter(Boolean).join(', ')})` : ''}`)) : ''}</table></div>`;
 }
 
@@ -187,7 +191,7 @@ function apiSection(scan) {
   return L`<h2>API-inventaris (bijlage)</h2>
 <p class="meta">Koppelingen (API's) die de site zelf gebruikt of over zichzelf publiceert. Alleen gelezen wat ${scan.modus === 'portaal' ? L`de portal zelf opvroeg na aanmelding` : 'een gewone bezoeker krijgt'}: niets geraden, geen andere nummers geprobeerd, alleen veldnamen bewaard en geen waarden. "Openbaar bedoeld" vult de eigenaar in; openbaar bedoeld is geen bevinding.</p>
 ${inv.length ? L`<table><tr><th style="width:24%">Adres</th><th>Bron</th><th>Status</th><th style="width:20%">Velden</th><th>Opmerking</th><th>Openbaar bedoeld?</th></tr>
-${inv.map((r) => `<tr><td class="mono">${esc(r.adres)}</td><td>${esc(V(r.bron))}</td><td>${esc(r.status ?? '–')}</td><td>${esc((r.velden || []).join(', ') || '–')}</td><td>${esc((r.opmerkingen || []).map(V).join('; ') || '–')}</td><td>${esc(V(r.openbaarBedoeld))}</td></tr>`).join('')}</table>` : ''}
+${inv.map((r) => `<tr><td class="mono adr lang">${zacht(r.adres)}</td><td>${esc(V(r.bron))}</td><td>${esc(r.status ?? '–')}</td><td>${esc((r.velden || []).join(', ') || '–')}</td><td>${esc((r.opmerkingen || []).map(V).join('; ') || '–')}</td><td>${esc(V(r.openbaarBedoeld))}</td></tr>`).join('')}</table>` : ''}
 ${g.apiPluginKoppelingen?.length ? `<p class="meta">Koppelingen van plugins in /wp-json/: ${esc(g.apiPluginKoppelingen.join(', '))}.</p>` : ''}
 ${ext.length ? L`<p class="meta">Externe diensten die de browser aanroept: ${esc(ext.map((x) => x.dienst + (x.sleutels.length ? L` (sleutel ${x.sleutels.join(', ')})` : '')).join(', '))}. Deze diensten zelf vallen buiten de keuring.</p>` : ''}
 ${prot.length ? L`<p class="meta">Beschermingslagen herkend: ${esc(prot.join(', '))}.</p>` : ''}`;

@@ -49,7 +49,8 @@ function reden(f) {
   const cat = (f.categorie || '').toLowerCase();
   if (/toegankelijk/.test(cat)) return (f.dringend || f.prioriteit === 'hoog')
     ? L`blokkeert gebruikers met een schermlezer of toetsenbord`
-    : L`hindert gebruikers met een schermlezer of toetsenbord`;
+    : f.breed ? L`hindert gebruikers met een schermlezer of toetsenbord × komt op de meeste schermen voor`
+      : L`hindert gebruikers met een schermlezer of toetsenbord`;
   if (/snelheid/.test(cat)) return L`vertraagt het dagelijks gebruik`;
   if (/browserfout|pagina|werking|gegevens/.test(cat) && !f.dringend && f.prioriteit !== 'hoog')
     return f.prioriteit === 'middel' ? L`matige impact op de werking × komt in de praktijk voor` : L`kleine impact op de werking`;

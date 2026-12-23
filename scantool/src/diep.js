@@ -106,7 +106,9 @@ async function osv(software, { url = 'https://api.osv.dev/v1/query', wachtMs = 8
       const j = await r.json();
       const lekken = (j.vulns || []).map((v) => {
         const ernst = String(v.database_specific?.severity || (v.affected || []).map((a) => a.ecosystem_specific?.severity || a.database_specific?.severity).find(Boolean) || '').toUpperCase();
-        const hersteld = [...new Set((v.affected || []).flatMap((a) => (a.ranges || []).flatMap((g) => (g.events || []).map((e) => e.fixed).filter(Boolean))))].filter((x) => /^[\w.+-]{1,30}$/.test(x)).slice(0, 4);
+        // Eén lek kan meerdere pakketten raken (bv. ook een Ruby-versie van jQuery): alleen de herstelde versies van het gevraagde pakket tellen.
+        const eigen = (v.affected || []).filter((a) => a.package?.ecosystem === pk[0] && a.package?.name === pk[1]);
+        const hersteld = [...new Set((eigen.length ? eigen : v.affected || []).flatMap((a) => (a.ranges || []).flatMap((g) => (g.events || []).map((e) => e.fixed).filter(Boolean))))].filter((x) => /^[\w.+-]{1,30}$/.test(x)).slice(0, 4);
         const id = (v.aliases || []).find((a) => /^CVE-/.test(a)) || v.id;
         return { id: String(id).slice(0, 30), ernst: ERNST[ernst] !== undefined ? ernst : 'ONBEKEND', hersteld };
       }).filter((v, i, a) => a.findIndex((x) => x.id === v.id) === i).sort((a, b) => (ERNST[a.ernst] ?? 4) - (ERNST[b.ernst] ?? 4));

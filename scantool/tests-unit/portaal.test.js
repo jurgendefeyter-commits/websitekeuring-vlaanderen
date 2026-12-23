@@ -49,7 +49,7 @@ const hoofd = (r) => r.scan.pages.filter((p) => !p.sub); // zonder tabbladen en 
 const NL_WOORD = new Set('het niet geen voor naar wordt worden zijn deze ook bij nog zonder dat alleen elke elk kunnen moet werd werden heeft hebben scherm schermen keuring herkeuring gegevens aanmelden afmelden aanmelding bevinding bevindingen gecontroleerd beoordelen een met van uit aan als maar wel door om onder kan de niets gemeten toont gevonden leesvraag gegevensvraag herkomst sessie antwoord bekeken meting gebruiker gebruikers tabblad tabbladen rij versie lek lekken wachtwoord sleutel veld velden knop knoppen hersteld opnieuw tijdens omdat waar wat wie hoe welke tot na vanaf binnen buiten op of en is te er die'.split(' '));
 const EN_OOK = new Set('of is die door wel als tot na van en te er de aan om'.split(' ')); // bestaan ook in het Engels of in namen: tellen alleen mee naast een ander Nederlands woord
 function nederlandsIn(html, r) {
-  let t = html.replace(/<style>[\s\S]*?<\/style>/g, ' ').replace(/src="data:[^"]*"/g, ' ').replace(/<[^>]+>/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  let t = html.replace(/<wbr>/g, '').replace(/<style>[\s\S]*?<\/style>/g, ' ').replace(/src="data:[^"]*"/g, ' ').replace(/<[^>]+>/g, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
   // Wat de portal zelf aanlevert, is geen tekst van de tool: namen van schermen en menu-items, adressen, sleutels van bevindingen.
   const eigen = [...r.scan.pages.flatMap((p) => [p.naam, p.ouder, p.title]), ...(r.scan.portaal.nietGeopend || [])].filter(Boolean).flatMap((n) => n.split(' › ')).sort((a, b) => b.length - a.length);
   for (const n of eigen) t = t.split(n).join(' ');
@@ -65,6 +65,18 @@ test('testportal met fouten: fouten gevonden, niets gewijzigd, geen namen bewaar
   assert.strictEqual(hoofd(r).length, 5, 'ook het scherm achter een menuknop zonder link');
   for (const x of ['portaal|api-server', 'sec|cookies', 'test|portaal|zonder-aanmelden', 'test|portaal|smal-scherm', 'portaal|namen', 'portaal|taal', 'script|/app/buildings']) assert.ok(k.includes(x), `${x} ontbreekt in ${k}`);
   assert.ok(r.findings.find((f) => f.key.endsWith('zonder-aanmelden')).dringend);
+  // Nalezing van 23 december. Een scherm dat opent maar een script laat vastlopen: de testcase mislukt en verwijst naar het ticket, zonder tweede bevinding.
+  const tcScript = r.tests.find((t) => /Schermen laden zonder scriptfout/.test(t.title));
+  assert.strictEqual(tcScript.status, 'failed'); assert.ok(/Gebouwen: een script loopt vast \(zie het ticket/.test(tcScript.errors.join()), tcScript.errors.join());
+  assert.ok(!k.includes('test|portaal|scriptfouten'), 'de scriptfout staat maar één keer bij de bevindingen');
+  assert.ok(r.tests.some((t) => / Alle schermen uit het menu openen$/.test(t.title)), 'de eerste testcase belooft niet meer dan ze meet');
+  // De samenvatting zegt om welk scherm het gaat, niet "sommige schermen".
+  assert.ok(!/[Ss]ommige schermen/.test(r.samenvatting) && !/[Ss]ome screens/.test(r.en.samenvatting), 'geen "sommige schermen" in de samenvatting');
+  // Knoppen zonder naam op de helft van de schermen of meer (en minstens drie) wegen als Medium; de tekst zegt op hoeveel schermen.
+  const zonderNaam = r.scan.pages.filter((p) => p.knoppenZonderNaam || p.veldenZonderNaam).length; const namen = r.findings.find((f) => f.key === 'portaal|namen');
+  assert.strictEqual(namen.prioriteit, zonderNaam >= 3 && zonderNaam * 2 >= r.scan.pages.length ? 'middel' : 'laag'); assert.ok(/staan knoppen of velden zonder naam \(\d+ in totaal\)/.test(namen.klant), namen.klant);
+  // Opmaak: een ticket mag over twee pagina's lopen (geen halflege pagina's) en adressen breken na een schuine streep, niet midden in een woord.
+  assert.ok(!/word-break:break-all/.test(r.rapport) && !/\.tk\{[^}]*break-inside:avoid/.test(r.rapport) && /"mono adr">\/app\/<wbr>buildings</.test(r.rapport));
   assert.ok(!/peeters|Peeters|test-portaal/.test(inhoud(r) + r.csv + r.rapport));
   // Ronde 3. Scriptfout en de gegevensvraag die eraan voorafging zijn één bevinding, met de plaats in de code en het juiste adres.
   const script = r.findings.find((f) => f.key === 'script|/app/buildings');
@@ -104,7 +116,7 @@ test('testportal met fouten: fouten gevonden, niets gewijzigd, geen namen bewaar
 test('herstelde testportal: alle testcases slagen', { timeout: 180000 }, async () => {
   const r = await run(['--hersteld'], 4392, null, { actief: true });
   assert.deepStrictEqual(r.wijzigingen, []);
-  assert.strictEqual(r.tests.length, 9, 'vijf vaste testcases en vier van de diepere controles');
+  assert.strictEqual(r.tests.length, 10, 'zes vaste testcases en vier van de diepere controles');
   assert.ok(r.scan.pages.some((p) => typeof p.wisselMs === 'number'), 'tijd bij wisselen binnen de portal gemeten');
   assert.ok(r.scan.pages.every((p) => new Set(p.api.map((a) => `${a.methode} ${a.adres}`)).size === p.api.length), 'elk API-adres één keer per scherm');
   for (const t of r.tests) {

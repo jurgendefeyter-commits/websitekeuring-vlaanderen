@@ -36,7 +36,9 @@ async function writeReportPdf(runDir, html = 'rapport.html', pdf = 'rapport.pdf'
   const { chromium } = require('playwright'); const b = await chromium.launch();
   const p = await b.newPage(); await p.goto(pathToFileURL(path.resolve(runDir, html)).href);
   await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
-  await p.pdf({ path: path.join(runDir, pdf), format: 'A4', printBackground: true, displayHeaderFooter: false, preferCSSPageSize: true }); await b.close();
+  // Alleen een paginanummer onderaan: de standaardkop van de browser zou het lokale pad en de datum tonen.
+  await p.pdf({ path: path.join(runDir, pdf), format: 'A4', printBackground: true, preferCSSPageSize: true, displayHeaderFooter: true, headerTemplate: '<span></span>',
+    footerTemplate: '<div style="width:100%;text-align:center;font-size:8px;color:#8a92a3"><span class="pageNumber"></span> / <span class="totalPages"></span></div>' }); await b.close();
 }
 
 async function runKeuring(url, o = {}) {

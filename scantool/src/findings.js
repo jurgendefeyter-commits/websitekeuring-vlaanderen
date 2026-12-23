@@ -204,6 +204,7 @@ function buildFindings(scan, cases, tests, runDir) {
   }
   for (const t of tests.filter((t) => t.status !== 'passed' && t.status !== 'skipped')) {
     const c = cases.find((c) => c.id === t.id) || {};
+    if (c.bevindingElders) continue; // de testcase verwijst naar een bevinding die er al is
     add({ key: `test|${c.sleutel || `${c.type}|${rel(c.pagina, o)}`}`, prioriteit: c.prioriteit === 'hoog' ? 'hoog' : c.type === 'portaal' ? c.prioriteit : 'middel', categorie: 'Klantproces',
       klant: c.impact || (c.type === 'klantreis' ? IMPACT_REIS[c.reis] : IMPACT[c.type]) || L`Test "${c.titel}" faalt.`, pagina: rel(c.pagina, o), webbouwer: t.errors.join(' | '),
       screenshot: t.screenshot ? path.relative(runDir, t.screenshot) : null });

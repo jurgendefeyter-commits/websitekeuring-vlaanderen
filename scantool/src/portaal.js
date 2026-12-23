@@ -297,7 +297,7 @@ async function portaalScan(url, o = {}) {
       r.apiTijden = [...traagst.values()].sort((a, b) => b.ms - a.ms).slice(0, 10);
       if (r.eigenNetwerk.length) { const vals = (t) => EIGEN_NETWERK.test(t) || r.eigenNetwerk.some((h) => t.includes(h)); r.consoleErrors = r.consoleErrors.filter((t) => !vals(t)); r.pageErrors = r.pageErrors.filter((t) => !vals(t)); r.foutDetails = r.foutDetails.filter((d) => !vals(d.tekst)); }
       // Scherm waar de tool zelf een verzoek tegenhield: fouten kunnen daarvan komen en zijn dus geen bevinding.
-      if (r.geblokkeerd.length) { r.foutenDoorBewaking = r.consoleErrors.length + r.pageErrors.length + (r.scherm ? 1 : 0); r.consoleErrors = []; r.pageErrors = []; r.foutDetails = []; if (r.scherm) { r.schermOnzeker = r.scherm; delete r.scherm; } }
+      if (r.geblokkeerd.length) { r.foutenDoorBewaking = r.consoleErrors.length + r.pageErrors.length + (r.scherm ? 1 : 0); r.scriptOnzeker = r.pageErrors.length + r.consoleErrors.filter((t) => !/Failed to load resource/.test(t)).length; r.consoleErrors = []; r.pageErrors = []; r.foutDetails = []; if (r.scherm) { r.schermOnzeker = r.scherm; delete r.scherm; } }
     };
     // Een tabblad of detailscherm binnen een scherm: klikken, wachten, en noteren wat er fout loopt. Gaat er niets open, dan telt het niet.
     const onder = []; const maxOnder = o.maxOnder ?? 60; let wsTegengehouden = 0;
@@ -501,9 +501,18 @@ function portaalTests(scan) {
     tests.push({ id, title: `${id} ${titel}`, status: uitkomst.fout?.length ? 'failed' : uitkomst.nota ? 'skipped' : 'passed', errors: uitkomst.fout || [], notes: uitkomst.nota ? [uitkomst.nota] : [], steps });
   };
   const slecht = scan.pages.filter((x) => x.login || x.error || x.status >= 400 || x.scherm); const subs = scan.pages.filter((x) => x.sub).length;
-  add('schermen', 'hoog', L`Alle schermen uit het menu openen zonder fout`, L`Alle nagekeken schermen openen`, L`Niet alle schermen van de portal werken. Gebruikers lopen vast op een fout of een leeg scherm.`,
-    L`De tool opende ${scan.pages.length - subs} schermen na het aanmelden${subs ? L`, en daarbinnen ${subs} ${subs === 1 ? 'tabblad of detailscherm' : 'tabbladen en detailschermen'}` : ''}.`, { fout: slecht.map((x) => `${x.naam}: ${x.login ? L`toont het aanmeldscherm` : x.error || x.scherm || `HTTP ${x.status}`}`),
+  add('schermen', 'hoog', L`Alle schermen uit het menu openen`, L`Alle nagekeken schermen openen`, L`Niet alle schermen van de portal werken. Gebruikers lopen vast op een fout of een leeg scherm.`,
+    L`De tool opende ${scan.pages.length - subs} schermen na het aanmelden${subs ? L`, en daarbinnen ${subs} ${subs === 1 ? 'tabblad of detailscherm' : 'tabbladen en detailschermen'}` : ''}.` + L` Geslaagd betekent: elk scherm toont zijn inhoud, zonder aanmeldscherm, foutscherm of foutcode van de server. Scriptfouten staan in de volgende testcase.`, { fout: slecht.map((x) => `${x.naam}: ${x.login ? L`toont het aanmeldscherm` : x.error || x.scherm || `HTTP ${x.status}`}`),
       nota: scan.pages.some((x) => x.schermOnzeker) ? L`Niet te beoordelen: ${scan.pages.filter((x) => x.schermOnzeker).map((x) => x.naam).join(', ')} (de tool hield daar zelf een verzoek tegen).` : null }, scan.pages.map((x) => ({ title: x.naam, ok: !slecht.includes(x) })));
+  // Een scherm kan openen en toch een script laten vastlopen: dat is een eigen testcase, anders spreekt "geslaagd" het ticket tegen.
+  // De bevinding zelf bestaat al (script|...), dus deze testcase maakt er geen tweede van.
+  const metScript = scan.pages.filter((x) => [...(x.pageErrors || []), ...(x.consoleErrors || []).filter((m) => !/Failed to load resource/.test(m))].length);
+  // Hield de tool op een scherm zelf een verzoek tegen, dan zijn de scriptfouten daar niet te beoordelen (een oudere scan bewaarde alleen het totaal).
+  const nietBeoordeeld = scan.pages.filter((x) => (x.scriptOnzeker ?? x.foutenDoorBewaking) && !metScript.includes(x));
+  add('scriptfouten', 'middel', L`Schermen laden zonder scriptfout`, L`Geen scriptfouten op de schermen`, L`Op een scherm loopt een script vast. Een onderdeel van het scherm werkt mogelijk niet.`,
+    L`Niet-opgevangen fouten in de browser, genoteerd terwijl elk scherm openging.` + (nietBeoordeeld.length ? L` Niet te beoordelen op ${nietBeoordeeld.length} van de ${scan.pages.length} schermen (${nietBeoordeeld.map((x) => x.naam).join(', ')}): de tool hield daar zelf een verzoek tegen.` : ''), { fout: metScript.map((x) => L`${x.naam}: een script loopt vast (zie het ticket over dit scherm)`),
+      nota: nietBeoordeeld.length === scan.pages.length ? L`Niet te beoordelen: ${nietBeoordeeld.map((x) => x.naam).join(', ')} (de tool hield daar zelf een verzoek tegen).` : null }, scan.pages.map((x) => ({ title: x.naam, ok: !metScript.includes(x) })));
+  cases[cases.length - 1].bevindingElders = true;
   add('aangemeld-blijven', 'middel', L`Gebruiker blijft aangemeld na het herladen van een scherm`, L`Gebruikers blijven aangemeld na herladen`, L`Wie een scherm herlaadt, moet zich opnieuw aanmelden.`,
     L`Een dispatcher die F5 drukt, mag de opvolging niet verliezen.`, p.blijftAangemeld === false ? { fout: [L`Na het herladen verscheen het aanmeldscherm.`] } : p.blijftAangemeld ? {} : { nota: L`Niet gemeten.` });
   const open = p.zonder.filter((x) => x.uitkomst === 'gegevens'); const vaag = p.zonder.filter((x) => x.uitkomst === 'onduidelijk');
@@ -557,15 +566,19 @@ function portaalBevindingen(scan) {
   const naamloos = scan.pages.filter((p) => p.knoppenZonderNaam || p.veldenZonderNaam);
   // Per scherm ook welke knoppen: het pictogram en de plaats in de opmaak. Zonder dat moet een ontwikkelaar ze zelf gaan zoeken.
   const welke = (p) => (p.knoppenVoorbeelden?.length ? ` (${p.knoppenVoorbeelden.slice(0, 3).map((v) => `${v.aantal}× ${v.pictogram ? L`pictogram "${v.pictogram}"` : L`zonder pictogram`} in ${v.plek}`).join('; ')})` : '');
-  if (naamloos.length) out.push({ key: 'portaal|namen', prioriteit: 'laag', categorie: 'Toegankelijkheid', pagina: L`${naamloos.length} schermen`,
-    klant: L`Sommige knoppen of velden hebben geen naam. Wie met een schermlezer of spraakbediening werkt, weet niet waarvoor ze dienen.`, webbouwer: naamloos.slice(0, 10).map((p) => L`${p.naam}: ${p.knoppenZonderNaam} knoppen, ${p.veldenZonderNaam} velden${welke(p)}`).join(' | ') + L`. Een tekst, label of aria-label toevoegen (WCAG 4.1.2).` });
+  // Op de helft van de schermen of meer (en minstens drie) is het geen detail meer: wie een schermlezer gebruikt, loopt er overal tegenaan.
+  const breed = naamloos.length >= 3 && naamloos.length * 2 >= scan.pages.length; const zonderNaam = naamloos.reduce((a, p) => a + (p.knoppenZonderNaam || 0) + (p.veldenZonderNaam || 0), 0);
+  const waar = naamloos.length === 1 ? L`het scherm ${naamloos[0]?.naam}` : naamloos.length === scan.pages.length ? L`alle ${naamloos.length} schermen` : L`${naamloos.length} van de ${scan.pages.length} schermen`;
+  if (naamloos.length) out.push({ key: 'portaal|namen', prioriteit: breed ? 'middel' : 'laag', breed, categorie: 'Toegankelijkheid', pagina: naamloos.length === 1 ? naamloos[0].url : L`${naamloos.length} schermen`,
+    klant: L`Op ${waar} staan knoppen of velden zonder naam (${zonderNaam} in totaal). Wie met een schermlezer of spraakbediening werkt, weet niet waarvoor ze dienen.`, webbouwer: naamloos.slice(0, 10).map((p) => L`${p.naam}: ${p.knoppenZonderNaam} knoppen, ${p.veldenZonderNaam} velden${welke(p)}`).join(' | ') + L`. Een tekst, label of aria-label toevoegen (WCAG 4.1.2).` });
   if (scan.pages.some((p) => p.words) && !scan.pages.some((p) => p.taal)) out.push({ key: 'portaal|taal', prioriteit: 'laag', categorie: 'Toegankelijkheid', pagina: '/', klant: L`De taal van de portal is niet ingesteld. Een schermlezer leest de tekst dan mogelijk in de verkeerde taal voor.`, webbouwer: L`Attribuut lang ontbreekt op <html> (WCAG 3.1.1).` });
   // Trage schermen. Gemeten na een volledige herlaadbeurt (bij twijfel drie keer) en bij het wisselen binnen de portal, want zo werkt een gebruiker.
   const traag = scan.pages.filter((p) => !p.login && !p.error && (p.loadMs > TRAAG_MS || (p.wisselMs || 0) > TRAAG_MS)).sort((a, b) => Math.max(b.loadMs, b.wisselMs || 0) - Math.max(a.loadMs, a.wisselMs || 0));
   if (traag.length) {
     const sec = (ms) => G((ms / 1000).toFixed(1).replace('.', ',')); const grootte = (b) => (b > 1e6 ? `${G((b / 1e6).toFixed(1).replace('.', ','))} MB` : `${Math.max(1, Math.round(b / 1000))} kB`);
     const zin = (p) => L`${sec(p.loadMs)} s na een volledige herlaadbeurt (${p.metingen?.length === 3 ? L`middelste van 3 metingen` : L`één meting`})${p.wisselMs != null ? L` en ${sec(p.wisselMs)} s bij het wisselen binnen de portal` : ''}`;
-    out.push({ key: 'traag', prioriteit: 'middel', categorie: 'Snelheid', pagina: traag.length === 1 ? traag[0].url : L`${traag.length} schermen`, aantal: traag.length,
+    // Eén meting kan toeval zijn (een oudere scan mat maar één keer): dan is het een aanwijzing en telt het voor de helft.
+    out.push({ key: 'traag', prioriteit: 'middel', categorie: 'Snelheid', pagina: traag.length === 1 ? traag[0].url : L`${traag.length} schermen`, aantal: traag.length, ...(traag.some((p) => p.metingen?.length === 3 || (p.wisselMs || 0) > TRAAG_MS) ? {} : { zekerheid: 'aanwijzing' }),
       hosts: [originHost, ...new Set(traag.flatMap((p) => (p.apiTijden || []).filter((a) => a.ms > 1000).map((a) => host(a.adres))))],
       klant: traag.length === 1 ? L`Het scherm ${traag[0].naam} opent traag: ${zin(traag[0])}.` : L`${traag.length} schermen openen traag (meer dan 3 seconden): ${traag.slice(0, 3).map((p) => p.naam).join(', ')}${traag.length > 3 ? L` en andere` : ''}.`,
       webbouwer: traag.map((p) => L`${rel(p.url)}: herladen ${(p.metingen || [p.loadMs]).join(', ')} ms${p.wisselMs != null ? L`, wisselen ${p.wisselMs} ms` : ''}${p.apiTijden?.length ? L`; traagste gegevensvragen: ${p.apiTijden.slice(0, 3).map((a) => `${a.methode} ${a.adres} ${a.ms} ms${a.bytes ? ` (${grootte(a.bytes)})` : ''}`).join(', ')}` : ''}`).join(' | ') + L`. Drempel: 3000 ms.` });
@@ -580,7 +593,7 @@ function eenBug(f, scan) {
   const originHost = new URL(scan.origin).host;
   const details = (p.foutDetails || []).slice(0, 3).map((d) => `${d.tekst}${d.plaats?.length ? L` bij ${d.plaats.join(' ← ')}` : ''}${d.t != null ? L` (${d.t} ms na het openen)` : ''}`);
   const af = (p.pageErrors?.length ? p.apiFouten || [] : []).filter((a) => a.status < 500);
-  const uit = { ...f, klant: L`Op het scherm ${p.naam} loopt een script vast. Een onderdeel van het scherm werkt mogelijk niet.`,
+  const uit = { ...f, scherm: p.naam, klant: L`Op het scherm ${p.naam} loopt een script vast. Een onderdeel van het scherm werkt mogelijk niet.`,
     webbouwer: details.length ? details.join(' | ') : L`${f.webbouwer}. De plaats in de code is bij deze scan niet bewaard.` };
   if (af.length) {
     uit.oorzaak = L`${af.map((a) => L`${a.methode} ${a.adres} gaf HTTP ${a.status}`).join(', ')} op hetzelfde scherm, en de portal vangt dat antwoord niet op`;

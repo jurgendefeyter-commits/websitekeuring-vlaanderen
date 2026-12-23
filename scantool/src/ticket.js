@@ -36,7 +36,7 @@ const SJABLONEN = [
   [/^script\|/, (f, x) => ({ titel: L`Scriptfout op het scherm ${x.scherm}`,
     stappen: [AANMELDEN, L`Open de ontwikkelaarstools van de browser, tabblad Console.`, L`Open het scherm ${x.scherm} (${f.pagina}).`],
     verwacht: L`Het scherm opent zonder niet-opgevangen fout in de console.`, klaar: L`De herkeuring opent ${f.pagina} en ziet geen scriptfout meer.` })],
-  [/^traag$/, (f) => ({ titel: L`Trage schermen: ${f.pagina}`,
+  [/^traag$/, (f) => ({ titel: f.aantal === 1 ? L`Traag scherm: ${f.pagina}` : L`Trage schermen: ${f.pagina}`,
     stappen: [AANMELDEN, NETWERK, L`Herlaad elk genoemd scherm en wissel er daarna naartoe vanuit een ander scherm.`],
     verwacht: L`Elk scherm is binnen 3 seconden bruikbaar, na herladen en bij wisselen.`, klaar: L`De herkeuring meet voor elk scherm minder dan 3 seconden (middelste van 3 metingen).` })],
   [/^sec\|server-eol\|/, (f, x) => ({ titel: f.titel || L`Serversoftware voorbij einde ondersteuning`,
