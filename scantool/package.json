@@ -7,6 +7,7 @@
     "menu": "node src/menu.js",
     "keuring": "node src/keuring.js",
     "portaal": "node src/keuring.js --portaal",
+    "heropmaak": "node src/heropmaak.js",
     "testsite": "node testsite/server.js",
     "testsite:hersteld": "node testsite/server.js --hersteld",
     "testsite:webshop": "node testsite/server.js --type webshop",
@@ -21,6 +22,8 @@
   "license": "ISC",
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "acorn": "^8.19.2",
+    "axe-core": "^4.14.1",
     "playwright": "^1.63.0"
   },
   "private": true,
