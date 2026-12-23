@@ -20,7 +20,7 @@ const st = (s) => `<span class="s s-${s}">${esc(W(s))}</span>`;
 function renderReport({ scan, cases, tests, compared, previousRun, unchecked = [], vorigeModus = null, dekking = null }) {
   const o = scan.origin; const fixed = compared.fixed;
   // Wat het team als verwacht of aanvaard risico markeerde, staat apart en telt niet mee.
-  const cur = compared.current.filter((f) => !f.aanvaard); const aanvaard = compared.current.filter((f) => f.aanvaard);
+  const cur = compared.current.filter((f) => !f.aanvaard && !f.buiten); const buiten = compared.current.filter((f) => f.buiten && !f.aanvaard); const aanvaard = compared.current.filter((f) => f.aanvaard);
   const n = (p) => cur.filter((f) => f.prioriteit === p).length;
   // Tabbladen en detailschermen (portalkeuring) tellen niet mee als scherm en hebben geen laadtijd.
   const hoofd = scan.pages.filter((p) => !p.sub); const subs = scan.pages.length - hoofd.length;
@@ -81,6 +81,10 @@ ${aanvaard.length ? L`<h3 style="font-size:16px;margin:20px 0 8px">Aanvaard of v
 <p class="meta">Deze punten vond de keuring opnieuw, maar het team markeerde ze als verwacht gedrag of als aanvaard risico. Ze tellen niet mee in de score.</p>
 <table><tr><th>Ticket</th><th>Wat er aan de hand is</th><th>Beslissing</th><th>Reden</th><th>Door</th></tr>
 ${aanvaard.map((f) => `<tr><td class="mono">${esc(f.nummer || '')}</td><td>${esc(f.klant)}</td><td>${esc(f.aanvaard.status)}</td><td>${esc(f.aanvaard.reden)}</td><td>${esc([f.aanvaard.door, f.aanvaard.datum].filter(Boolean).join(', ') || '–')}</td></tr>`).join('')}</table>` : ''}
+${buiten.length ? L`<h3 style="font-size:16px;margin:20px 0 8px">Alleen voor schermlezers (niet ondersteund)</h3>
+<p class="meta">De eigenaar geeft aan dat de portal bewust geen schermlezers ondersteunt. Deze punten tellen daarom niet mee in de score. Vraagt een klant toegankelijkheid volgens WCAG, dan is dit wat er nog openstaat. Contrast, klikdoelen en bediening met het toetsenbord raken elke gebruiker en tellen wel mee.</p>
+<table><tr><th>Ticket</th><th>Wat er aan de hand is</th><th>Scherm</th></tr>
+${buiten.map((f) => `<tr><td class="mono">${esc(f.nummer || '')}</td><td>${esc(f.klant)}</td><td class="mono adr">${zacht(f.pagina)}</td></tr>`).join('')}</table>` : ''}
 
 <h2>Veiligheid per onderdeel</h2>
 <p class="meta">De score Veiligheid (${veilig.score ?? L`niet gemeten`}) is die van het zwakste gecontroleerde onderdeel. Een aanwijzing (bv. een versie met een gekend lek, niet uitgeprobeerd) telt voor de helft. Een onderdeel dat niet of maar deels gecontroleerd kon worden en niets opleverde, krijgt geen score: geen meldingen is dan geen bewijs dat alles in orde is.</p>
@@ -100,7 +104,7 @@ ${auto.map((c) => { const t = tests.find((t) => t.id === c.id); const ok = t?.st
 
 ${portaal ? L`<h2>Tickets voor het ontwikkelteam</h2>
 <p class="meta">Elke bevinding is een ticket met een vast nummer, dat bij een herkeuring hetzelfde blijft. "Klaar wanneer" is de controle die de herkeuring uitvoert. Waar mogelijk staat er een verwijzing naar OWASP ASVS 5.0, de OWASP API Security Top 10 2023, WCAG 2.2 en een CWE-nummer; een ticket zonder verwijzing is een gewoon werkings- of snelheidspunt. Dezelfde lijst staat naast dit rapport als <code>bevindingen.csv</code> en <code>bevindingen.json</code>, klaar om te importeren. Is iets verwacht gedrag, dan kan het team dat met een reden op de aanvaard-lijst zetten.</p>
-${[...cur, ...aanvaard, ...fixed].length ? [...cur, ...aanvaard, ...fixed].map((f) => ticketKaart(f)).join('') : L`<p>Geen tickets.</p>`}` : `<h2>Voor de webdeveloper</h2>
+${[...cur, ...aanvaard, ...buiten, ...fixed].length ? [...cur, ...aanvaard, ...buiten, ...fixed].map((f) => ticketKaart(f)).join('') : L`<p>Geen tickets.</p>`}` : `<h2>Voor de webdeveloper</h2>
 ${portaal ? `<p class="meta">Elke bevinding verwijst waar mogelijk naar OWASP ASVS 5.0, de OWASP API Security Top 10 2023, WCAG 2.2 en een CWE-nummer. Bevindingen zonder referentie vallen buiten die kaders (bijvoorbeeld een scriptfout, traagheid of een geweigerd verzoek) en zijn gewone werkings- of snelheidspunten. Een machine-leesbare lijst van alle bevindingen staat naast dit rapport als <code>bevindingen.csv</code> en <code>bevindingen.json</code>, klaar om als tickets te importeren.</p>` : ''}
 ${[...cur, ...fixed].length ? `<table><tr><th>Categorie</th><th>Pagina</th><th>Meetgegevens</th><th>Status</th></tr>
 ${[...cur, ...fixed].map((f) => `<tr><td>${esc(W(f.categorie))}${f.categorie === 'Beveiliging' || f.key?.startsWith('cert|') ? ` · ${esc(W(SUB.find((x) => x.id === subOf(f.key)).naam))}` : ''}<br>${badge(f.prioriteit, f.dringend)}${f.zekerheid === 'aanwijzing' ? L` <span class="meta">aanwijzing</span>` : ''}</td><td class="mono">${esc(f.pagina)}</td><td><code>${esc(f.webbouwer)}</code>${f.norm && f.norm.length ? L`<br><span class="meta">Referentie: ${esc(f.norm.join(' · '))}</span>` : ''}${f.reden ? L`<br><span class="meta">Ernst: ${esc(f.reden)}</span>` : ''}
@@ -158,7 +162,7 @@ ${portaal ? '' : `<h2>Uw mening telt</h2>
 // Eén ticket van een portalkeuring: alles wat een ontwikkelaar nodig heeft om het op te pakken.
 function ticketKaart(f) {
   const t = f.ticket || {}; const rij = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '');
-  return `<div class="tk"><h3><span class="nr">${esc(f.nummer || '')}</span><span>${esc(t.titel || f.titel || f.klant)}</span><span>${badge(f.prioriteit, f.dringend)} ${st(f.status)}${f.zekerheid === 'aanwijzing' ? L` <span class="meta">aanwijzing</span>` : ''}${f.aanvaard ? ` <span class="meta">${esc(f.aanvaard.status)}</span>` : ''}</span></h3>
+  return `<div class="tk"><h3><span class="nr">${esc(f.nummer || '')}</span><span>${esc(t.titel || f.titel || f.klant)}</span><span>${badge(f.prioriteit, f.dringend)} ${st(f.status)}${f.zekerheid === 'aanwijzing' ? L` <span class="meta">aanwijzing</span>` : ''}${f.aanvaard ? ` <span class="meta">${esc(f.aanvaard.status)}</span>` : f.buiten ? L` <span class="meta">telt niet mee (schermlezers)</span>` : ''}</span></h3>
 <p class="kop">${[t.dienst?.length ? `${L`Dienst`}: ${esc(t.dienst.join(', '))}` : '', `${L`Scherm`}: <span class="mono">${zacht(f.pagina)}</span>`, `${L`Categorie`}: ${esc(W(f.categorie) + (f.categorie === 'Beveiliging' ? ` · ${subNaam(SUB.find((x) => x.id === subOf(f.key)), 'portaal')}` : ''))}`].filter(Boolean).join(' &nbsp;·&nbsp; ')}</p>
 <table>${rij(L`Wat`, esc(f.klant))}
 ${rij(L`Nabootsen`, t.stappen?.length ? `<ol>${t.stappen.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '')}${rij(L`Verwacht`, esc(t.verwacht))}${rij(L`Gezien`, `<code>${zacht(f.webbouwer)}</code>`)}

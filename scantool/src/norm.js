@@ -16,7 +16,7 @@ const REF = [
   [/^portaal\|geen-tweede-stap/, { asvs: 'ASVS 5.0 – Aanmelden', cwe: 'CWE-308' }],
   [/^portaal\|geheim-in-antwoord/, { api: 'OWASP API3:2023 (Broken Object Property Level Authorization)', asvs: 'ASVS 5.0 – Gegevensbescherming', cwe: 'CWE-201' }],
   [/^sec\|(lek-versie|geoserver-versie)/, { api: 'OWASP A06:2021 (Kwetsbare en verouderde componenten)', asvs: 'ASVS 5.0 – Afhankelijkheden', cwe: 'CWE-1395' }],
-  [/^sec\|api-cors-weerkaatst/, { api: 'OWASP API8:2023 (Security Misconfiguration)', asvs: 'ASVS 5.0 – API en webdiensten', cwe: 'CWE-942' }],
+  [/^sec\|api-cors-(weerkaatst|open)/, { api: 'OWASP API8:2023 (Security Misconfiguration)', asvs: 'ASVS 5.0 – API en webdiensten', cwe: 'CWE-942' }],
   [/storing-melding$/, { asvs: 'ASVS 5.0 – Logging en foutafhandeling', cwe: 'CWE-392' }],
   [/zonder-aanmelden/, { api: 'OWASP API1:2023 (Broken Object Level Authorization)', asvs: 'ASVS 5.0 – Autorisatie', cwe: 'CWE-284, CWE-639' }],
   [/^portaal\|token-opslag/, { api: 'OWASP API2:2023 (Broken Authentication)', asvs: 'ASVS 5.0 – Sessiebeheer', cwe: 'CWE-522' }],
@@ -47,6 +47,9 @@ function normVoor(f) {
 // zodat toegankelijkheid of traagheid niet in misbruik-termen wordt beschreven.
 function reden(f) {
   const cat = (f.categorie || '').toLowerCase();
+  // Contrast, klikdoelen en de zichtbare focus raken ook gebruikers zonder schermlezer.
+  if (/^a11y\|(focus-zichtbaar|scrollable-region-focusable|aria-hidden-focus)$/.test(f.key || '')) return L`hindert wie met het toetsenbord werkt`;
+  if (/^a11y\|(color-contrast|target-size|meta-viewport)/.test(f.key || '')) return L`maakt lezen of klikken moeilijker, ook zonder hulpmiddel`;
   if (/toegankelijk/.test(cat)) return (f.dringend || f.prioriteit === 'hoog')
     ? L`blokkeert gebruikers met een schermlezer of toetsenbord`
     : f.breed ? L`hindert gebruikers met een schermlezer of toetsenbord × komt op de meeste schermen voor`
@@ -80,7 +83,7 @@ function csvBijlage(findings, origin) {
   const rij = (f) => { const t = f.ticket || {};
     return [f.nummer, t.titel, en ? prio(f.prioriteit, f.dringend).naam : f.prioriteit, en ? (f.dringend ? 'yes' : 'no') : f.dringend ? 'ja' : 'nee', W(f.zekerheid || 'vastgesteld'), W(f.categorie), (t.dienst || []).join(' | '),
       f.pagina, f.titel ? `${f.titel}: ${f.klant}` : f.klant, (t.stappen || []).map((x, i) => `${i + 1}. ${x}`).join(' '), t.verwacht, f.webbouwer, t.advies, t.klaar, f.reden || reden(f),
-      (f.norm && f.norm.length ? f.norm : normVoor(f)).join(' | '), W(f.status || ''), f.aanvaard ? `${W(f.aanvaard.status)}: ${f.aanvaard.reden}${f.aanvaard.door ? ` (${f.aanvaard.door}${f.aanvaard.datum ? `, ${f.aanvaard.datum}` : ''})` : ''}` : '', f.key]; };
+      (f.norm && f.norm.length ? f.norm : normVoor(f)).join(' | '), W(f.status || ''), f.aanvaard ? `${W(f.aanvaard.status)}: ${f.aanvaard.reden}${f.aanvaard.door ? ` (${f.aanvaard.door}${f.aanvaard.datum ? `, ${f.aanvaard.datum}` : ''})` : ''}` : f.buiten ? L`niet ondersteund: schermlezers` : '', f.key]; };
   return [kop, ...findings.map(rij)].map((r) => r.map(veld).join(',')).join('\r\n') + '\r\n';
 }
 

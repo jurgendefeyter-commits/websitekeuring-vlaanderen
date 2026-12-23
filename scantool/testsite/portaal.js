@@ -10,6 +10,9 @@ const CONFIG404 = vlag('--config404'); // een scherm vraagt een koppeling op die
 const TRAAG = vlag('--traag'); // één scherm opent pas na ruim 3 seconden
 const JWT = vlag('--jwt'); // aanmelding met een token in de opslag van de browser, 30 dagen geldig en zonder tweede stap
 const CORS = vlag('--cors'); // de API laat elke herkomst toe, met sessie
+const VANG_NIET = vlag('--vang-niet'); // een 404 die de portal niet opvangt (zoals een Angular-app in productie): geen vastgelopen script
+const LAAT_AFMELDEN = vlag('--laat-afmelden'); // de server weigert de oude sessie pas acht seconden na het afmelden
+const ANDER_AFMELDEN = vlag('--ander-afmelden'); // afmelden gaat via een verzoek dat de tool niet herkent en dus tegenhoudt
 const PORT = Number(process.env.PORT || 4322);
 const TEST = { gebruiker: 'test', wachtwoord: 'test-portaal' };
 const wijzigingen = []; const sessies = new Set(); let n = 0;
@@ -46,11 +49,12 @@ async function scherm() {
   } else if (detail) { const j = await lijst(s[1]); if (j) d.textContent = 'Gegevens van deze gebruiker: ' + j.naam + '. Rol: beheerder. Laatst aangemeld: vandaag.'; }
   else if (s[1]) { const j = await lijst(s[1]); if (j) d.textContent = j.map((x) => x.naam).join(', '); }
   else d.textContent = 'Geen gebouwen';
+  ${VANG_NIET ? "if (location.pathname === '/app/buildings') { class t { constructor(s) { this.status = s; } } haal('/api/buildings/g4s').then((r) => { if (!r.ok) throw new t(r.status); }); }" : ''}
   ${CONFIG404 ? "if (location.pathname === '/app/alarms') await haal('/api/config/smc');" : ''}
   ${FIXED ? '' : "if (location.pathname === '/app/buildings') { await haal('/api/buildings/g4s'); throw new Error('gebouw van jan.peeters@voorbeeld.be is undefined'); }"} // foutversie: de server vindt de gegevens niet en de portal vangt dat niet op
 }
 function stuur(u) { return haal(u, { method: 'POST' }); }
-async function afmelden() { await stuur('/api/logout'); T = ''; ${JWT ? "localStorage.removeItem('access_token');" : ''} if (sock) { const w = sock; sock = null; w.close(); } history.replaceState({}, '', '/login'); login(); }
+async function afmelden() { ${ANDER_AFMELDEN ? "await haal('/api/logout', { method: 'PUT' }).catch(() => {});" : "await stuur('/api/logout');"} T = ''; ${JWT ? "localStorage.removeItem('access_token');" : ''} if (sock) { const w = sock; sock = null; w.close(); } history.replaceState({}, '', '/login'); login(); }
 function login() { $('<h1>Aanmelden</h1><p>Testgegevens: ${TEST.gebruiker} / ${TEST.wachtwoord}</p><form><label>Gebruiker <input name="g"></label> <label>Wachtwoord <input type="password" name="w"></label> <button>Log in</button></form>');
   document.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); const r = await fetch('/api/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(f)) }); if (r.ok) { const j = await r.json(); T = j.sessie || j.token || ''; ${JWT ? "localStorage.setItem('access_token', T);" : ''} history.replaceState({}, '', '/app/map'); toon(); } }; }
 ${FIXED ? "addEventListener('offline', () => melding('Geen verbinding. De gegevens op dit scherm kunnen verouderd zijn.'));" : ''}
@@ -71,9 +75,9 @@ const server = http.createServer((req, res) => {
     const send = (code, b, type = 'application/json', h = {}) => { res.writeHead(code, { 'Content-Type': type, ...(FIXED ? { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', ...(CSP_REPORT ? { 'Content-Security-Policy-Report-Only': "default-src 'self'" } : { 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' ws://localhost:*" }) } : (CSP_REPORT ? { 'Content-Security-Policy-Report-Only': "default-src 'self'" } : {})), ...(JETTY && u.pathname.startsWith('/api/') ? { Server: 'Jetty(9.4.0.v20161208)' } : {}),
       ...(CORS && req.headers.origin && u.pathname.startsWith('/api/') ? { 'Access-Control-Allow-Origin': req.headers.origin, 'Access-Control-Allow-Credentials': 'true' } : {}), ...h }); res.end(typeof b === 'string' ? b : JSON.stringify(b)); };
     if (u.pathname === '/test/wijzigingen') return send(200, wijzigingen);
-    // Nagemaakte databank van bekende lekken (zoals OSV.dev): één lek voor versies 14.x.
+    // Nagemaakte databank van bekende lekken (zoals OSV.dev): één lek voor versies 14.x en 9.4.x.
     if (u.pathname === '/test/osv') { let j = {}; try { j = JSON.parse(body); } catch { /* leeg */ }
-      return send(200, String(j.version || '').startsWith('14.') ? { vulns: [{ id: 'GHSA-test-0001', aliases: ['CVE-2099-0001'], database_specific: { severity: 'HIGH' }, affected: [{ ranges: [{ events: [{ introduced: '0' }, { fixed: '15.0.0' }] }] }] }] } : {}); }
+      return send(200, /^(14|9\.4)\./.test(j.version || '') ? { vulns: [{ id: 'GHSA-test-0001', aliases: ['CVE-2099-0001'], database_specific: { severity: 'HIGH' }, affected: [{ ranges: [{ events: [{ introduced: '0' }, { fixed: '15.0.0' }] }] }] }] } : {}); }
     if (u.pathname === '/app.js') return send(200, app, 'application/javascript');
     if (u.pathname === '/assets/config.json') return send(200, { version: '2.4.1', build: '20261214.3', production: false }); // de versie die de portal zelf publiceert
     if (TRAAG && u.pathname === '/app/areas') return setTimeout(() => send(200, shell(), 'text/html; charset=utf-8'), 3200);
@@ -87,7 +91,7 @@ const server = http.createServer((req, res) => {
     const ok = sessies.has(sessieVan(req));
     if (!ok) { if (!FIXED && u.pathname === '/api/areas') return send(200, [{ naam: 'Zone 1', email: 'an@voorbeeld.be' }]); return send(401, {}); }
     // Afmelden: de herstelde versie maakt de sessie ook op de server ongeldig, de foutversie wist alleen de cookie.
-    if (u.pathname === '/api/logout') { if (FIXED) sessies.delete(sessieVan(req)); return send(200, {}, undefined, { 'Set-Cookie': 'sessionid=; Path=/; Max-Age=0' }); }
+    if (u.pathname === '/api/logout') { const s = sessieVan(req); if (LAAT_AFMELDEN) setTimeout(() => sessies.delete(s), 8000); else if (FIXED) sessies.delete(s); return send(200, {}, undefined, { 'Set-Cookie': 'sessionid=; Path=/; Max-Age=0' }); }
     if (u.pathname === '/api/users/search') return send(200, [{ naam: 'Jan Peeters', email: 'jan.peeters@voorbeeld.be' }]);
     if (req.method !== 'GET') { wijzigingen.push(`${req.method} ${u.pathname}`); console.log(`!!! WIJZIGING ${req.method} ${u.pathname} (mag een portalkeuring nooit doen)`); return send(200, {}); }
     if (u.pathname === '/api/alarms' && !FIXED) return send(500, {});

@@ -272,7 +272,13 @@ async function klikAfmelden(page) {
   for (let i = 0; i < Math.min(await ja.count(), 6); i++) { const k = ja.nth(i); if (await k.evaluate((e, t) => new RegExp(t, 'i').test(window.__wkNaam(e)), AFMELD_JA.source).catch(() => false)) { await k.click({ timeout: 3000 }).catch(() => {}); break; } }
   return true;
 }
-// h = { request (zonder cookies), oud: { url, adres, headers } (alleen in het geheugen), opLogin(), zelf: async () => bool, schermUrl }
+// Wanneer vervalt het token in deze koppen vanzelf (ms)? null als er geen leesbaar token in zit. De waarde zelf wordt niet bewaard.
+function tokenVervalt(headers) {
+  const op = Object.values(headers || {}).flatMap((v) => String(v).match(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g) || []).map((t) => tokenInfo(t, Date.now() / 1000)).filter((t) => t && t.rest != null).map((t) => Date.now() + t.rest * 1000);
+  return op.length ? Math.min(...op) : null;
+}
+// h = { request (zonder cookies), oud: { url, adres, headers } (alleen in het geheugen), opLogin(), zelf: async () => bool, schermUrl,
+//       tegengehouden: () => verzoeken die de tool tijdens het afmelden zelf blokkeerde, wacht: ms tot de tweede meting }
 async function afmelden(page, h) {
   const uit = { stand: 'niet uitgevoerd', adres: h.oud?.adres || null };
   if (!h.oud) { uit.stand = 'geen leesvraag met sessie gezien'; return uit; }
@@ -285,10 +291,46 @@ async function afmelden(page, h) {
   for (let i = 0; i < 20 && !(await h.opLogin()); i++) await sleep(500);
   if (!(await h.opLogin())) { uit.stand = 'aanmeldscherm verscheen niet'; return uit; }
   await sleep(2000);
-  uit.na = await vraag(); uit.stand = 'gedaan';
+  uit.na = await vraag(); uit.stand = 'gedaan'; uit.tegengehouden = h.tegengehouden ? h.tegengehouden() : [];
   // En via de browser: een scherm van de portal opnieuw openen.
   try { await page.goto(h.schermUrl, { waitUntil: 'load', timeout: 30000 }); await sleep(1500); uit.schermNa = (await h.opLogin()) ? 'aanmeldscherm' : 'nog open'; } catch { uit.schermNa = null; }
+  // Werkt de oude sessie vlak na het afmelden nog, dan kan de dienst het afmelden ook later merken (bv. door een cache): na enkele minuten nog één keer vragen.
+  if (gelukt(uit.na) && !uit.tegengehouden.length && h.wacht !== 0) {
+    const wacht = h.wacht ?? 300000; const vervalt = tokenVervalt(h.oud.headers);
+    if (wacht >= 60000) console.log(`   De oude sessie werkt vlak na het afmelden nog. De tool wacht ${Math.round(wacht / 60000)} minuten en vraagt het dan nog één keer. Laat dit venster open.`);
+    await sleep(wacht); uit.later = await vraag(); uit.laterNa = Math.round(wacht / 1000); if (vervalt && Date.now() >= vervalt) uit.verlopen = true;
+  }
   return uit;
+}
+const gelukt = (s) => s >= 200 && s < 300;
+// Wat de meting na het afmelden zegt. 'kort' = alleen vlak na het afmelden gemeten (zoals bij een oudere scan).
+function afmeldUitkomst(af) {
+  if (af?.stand !== 'gedaan') return 'niet gemeten';
+  const open = gelukt(af.na) || af.schermNa === 'nog open';
+  if (open && af.tegengehouden?.length) return 'tegengehouden';
+  if (af.schermNa === 'nog open') return 'geldig';
+  if (!af.na) return 'geen antwoord';
+  if (!open) return 'geweigerd';
+  if (!af.later) return 'kort';
+  return gelukt(af.later) ? 'geldig' : af.verlopen ? 'verlopen' : 'vertraagd';
+}
+// Hoe zwaar het ticket weegt, past bij wat gemeten is: alleen "nog geldig na enkele minuten" staat vast als High.
+function afmeldTicket(af) {
+  const u = afmeldUitkomst(af);
+  if (u === 'kort') return { zekerheid: 'aanwijzing', titel: L`Sessie werkt nog vlak na het afmelden` };
+  if (u === 'vertraagd') return { prioriteit: 'laag', titel: L`Sessie vervalt pas enkele minuten na het afmelden` };
+  if (u === 'verlopen') return { prioriteit: 'laag', zekerheid: 'aanwijzing', titel: L`Sessie blijft na het afmelden geldig tot het token vervalt` };
+  return { titel: L`Sessie blijft geldig na afmelden` };
+}
+
+// CORS per dienst. Dat een API elke website toelaat, is gewoon bij een API die klanten vanuit hun eigen domein gebruiken, zolang de aanmelding in een
+// kop zit: een vreemde website heeft die kop niet. Zwaar wordt het alleen waar de browser de aanmeldcookie zelf meestuurt (SameSite=None).
+function corsPerDienst(scan) {
+  const open = (scan.portaal?.diep?.actief?.herkomst || []).filter((x) => ['weerkaatst', 'null'].includes(x.toegelaten) || (x.toegelaten === 'elke herkomst' && x.metSessie));
+  const cookiesVan = (host) => { const h = host.split(':')[0]; return [...new Set((scan.cookies || []).filter((c) => { const d = String(c.domain || '').replace(/^\./, ''); return d && c.sameSite === 'None' && /sess|sid|token|auth|login|jwt/i.test(c.name) && (h === d || h.endsWith(`.${d}`)); }).map((c) => c.name))]; };
+  // "*" samen met cookies weigert de browser zelf: dat is geen risico.
+  const alle = open.map((x) => ({ ...x, cookies: x.metSessie && x.toegelaten !== 'elke herkomst' ? cookiesVan(x.host) : [] }));
+  return { risico: alle.filter((x) => x.cookies.length), bedoeld: alle.filter((x) => !x.cookies.length) };
 }
 
 // --- Van metingen naar testcases, bevindingen en een overzicht voor het rapport ------------------------------------------
@@ -302,7 +344,7 @@ const AXE_NL = {
   'aria-required-children': 'ARIA-rollen missen verplichte onderliggende elementen', 'aria-required-parent': 'ARIA-rollen staan niet in het juiste bovenliggende element', 'aria-hidden-focus': 'Verborgen elementen kunnen toch de focus krijgen',
   'duplicate-id-aria': 'Dezelfde id komt meer dan eens voor en wordt door ARIA gebruikt', 'nested-interactive': 'Bedienbare elementen staan in elkaar genest', 'scrollable-region-focusable': 'Een schuifbaar gebied is niet met het toetsenbord te bereiken',
   'meta-viewport': 'Inzoomen is uitgeschakeld', 'document-title': 'De pagina heeft geen titel', 'list': 'Lijsten zijn niet juist opgebouwd', 'listitem': 'Lijstitems staan niet in een lijst', 'aria-tab-name': 'Tabbladen zonder naam voor schermlezers',
-  'aria-input-field-name': 'Invoervelden zonder naam voor schermlezers', 'aria-toggle-field-name': 'Schakelaars zonder naam voor schermlezers', 'aria-dialog-name': 'Dialoogvensters zonder naam', 'frame-title': 'Ingebedde vensters zonder titel',
+  'aria-input-field-name': 'Invoervelden zonder naam voor schermlezers', 'aria-toggle-field-name': 'Schakelaars zonder naam voor schermlezers', 'aria-dialog-name': 'Dialoogvensters zonder naam', 'aria-progressbar-name': 'Voortgangsbalken zonder naam voor schermlezers', 'frame-title': 'Ingebedde vensters zonder titel',
   'aria-roles': 'Ongeldige ARIA-rollen', 'aria-valid-attr': 'Onbestaande ARIA-attributen', 'aria-prohibited-attr': 'ARIA-attributen die op dit element niet mogen', 'td-headers-attr': 'Tabelcellen verwijzen naar een kop die niet bestaat',
   'label-content-name-mismatch': 'De zichtbare tekst van een knop komt niet voor in zijn naam', 'autocomplete-valid': 'Ongeldige waarde voor autocomplete', 'svg-img-alt': 'SVG-afbeeldingen zonder tekstalternatief', 'role-img-alt': 'Afbeeldingen (role=img) zonder tekstalternatief',
 };
@@ -334,14 +376,18 @@ function tests(scan, add) {
       L`De ${z.length} leesadressen die de portal zelf opvroeg, elk één keer gevraagd zonder sessie, op ${a.hosts.join(', ') || L`geen host`}. Alleen de statuscode is bewaard.`,
       { fout: lek.map((x) => L`GET ${x.adres}: antwoord ${x.status} met persoonsvelden, zonder aanmelding`), nota: !z.length ? L`Niet te beoordelen: geen leesadressen op een bevestigde testomgeving.` : a.zonder.gestopt ? L`Niet volledig: ${a.zonder.gestopt}.` : null },
       z.map((x) => ({ title: `GET ${x.adres}: ${x.status || L`geen antwoord`}`, ok: x.uitkomst !== 'gegevens' })));
-    const af = a.afmelden || {}; afmelden = true; const f = [];
-    if (af.stand === 'gedaan' && af.na >= 200 && af.na < 300) f.push(L`Na het afmelden kreeg GET ${af.adres} met de oude sessie nog antwoord ${af.na}.`);
+    const af = a.afmelden || {}; afmelden = true; const f = []; const u = afmeldUitkomst(af);
+    if (af.stand === 'gedaan' && gelukt(af.na)) f.push(af.later ? L`Vlak na het afmelden kreeg GET ${af.adres} met de oude sessie nog antwoord ${af.na}, en na ${dagen(af.laterNa)} antwoord ${af.later}.` : L`Na het afmelden kreeg GET ${af.adres} met de oude sessie nog antwoord ${af.na}.`);
     if (af.stand === 'gedaan' && af.schermNa === 'nog open') f.push(L`Na het afmelden opende een scherm van de portal nog zonder aanmeldscherm.`);
     add('afmelden', 'hoog', L`Na afmelden is de sessie ook op de server ongeldig`, L`Na afmelden weigert de server de oude sessie`,
-      L`Na het afmelden blijft de sessie op de server geldig. Wie de sessie eerder kon kopiëren (bijvoorbeeld op een gedeelde computer), kan ermee blijven werken.`,
-      L`Helemaal op het einde${af.wie === 'keurder' ? L` meldde de keurder zich af` : L` klikte de tool op afmelden`}. Daarna herhaalde ze één leesvraag met de oude sessie, en opende ze een scherm opnieuw. Alleen de eigen sessie van de keurder.`,
-      af.stand === 'gedaan' ? { fout: f } : { nota: L`Niet te beoordelen: ${af.stand}.` },
-      af.stand === 'gedaan' ? [{ title: L`Leesvraag met de sessie vóór het afmelden: ${af.vooraf}`, ok: true }, { title: L`Dezelfde leesvraag na het afmelden: ${af.na || L`geen antwoord`}`, ok: !(af.na >= 200 && af.na < 300) }, { title: L`Scherm opnieuw openen: ${af.schermNa || L`niet gemeten`}`, ok: af.schermNa !== 'nog open' }] : []);
+      u === 'kort' ? L`Vlak na het afmelden werkte de oude sessie op de server nog. Of ze daarna vervalt, is niet gemeten. Blijft ze geldig, dan kan wie de sessie eerder kopieerde (bijvoorbeeld op een gedeelde computer) ermee blijven werken.`
+        : u === 'vertraagd' ? L`Na het afmelden werkt de oude sessie op de server nog even. Enkele minuten later weigert de server ze wel. Te bevestigen dat die vertraging aanvaardbaar is.`
+          : u === 'verlopen' ? L`Na het afmelden werkte de oude sessie op de server nog tot het token vanzelf verviel. Het afmelden zelf maakte ze niet zichtbaar ongeldig.`
+            : L`Na het afmelden blijft de sessie op de server geldig. Wie de sessie eerder kon kopiëren (bijvoorbeeld op een gedeelde computer), kan ermee blijven werken.`,
+      L`Helemaal op het einde${af.wie === 'keurder' ? L` meldde de keurder zich af` : L` klikte de tool op afmelden`}. Daarna herhaalde ze één leesvraag met de oude sessie, en opende ze een scherm opnieuw. Alleen de eigen sessie van de keurder.` + (af.later ? L` Omdat de oude sessie nog werkte, vroeg de tool het na ${dagen(af.laterNa)} nog één keer.` : ''),
+      af.stand !== 'gedaan' ? { nota: L`Niet te beoordelen: ${af.stand}.` } : u === 'tegengehouden' ? { nota: L`Niet te beoordelen: tijdens het afmelden hield de tool zelf ${af.tegengehouden.slice(0, 3).join(', ')} tegen. Mogelijk hoort dat verzoek bij het afmelden. Te controleren met de stappen: meld af in een gewone browser en herhaal de vraag.` }
+        : u === 'geen antwoord' ? { nota: L`Niet te beoordelen: de dienst gaf na het afmelden geen antwoord.` } : { fout: f },
+      af.stand === 'gedaan' ? [{ title: L`Leesvraag met de sessie vóór het afmelden: ${af.vooraf}`, ok: true }, { title: L`Dezelfde leesvraag na het afmelden: ${af.na || L`geen antwoord`}`, ok: !gelukt(af.na) }, ...(af.later ? [{ title: L`Dezelfde leesvraag ${dagen(af.laterNa)} na het afmelden: ${af.later}`, ok: !gelukt(af.later) }] : []), { title: L`Scherm opnieuw openen: ${af.schermNa || L`niet gemeten`}`, ok: af.schermNa !== 'nog open' }] : []);
   }
   return { afmelden };
 }
@@ -375,19 +421,22 @@ function bevindingen(scan) {
     webbouwer: L`Claim amr in het token: ${metAmr.amr.join(', ')}. Geen waarde die op een tweede factor wijst (bv. otp, mfa, hwk). Alleen gelezen bij dit ene account.` });
   // C6: bekende lekken per versie (OSV.dev), en GeoServer waarvan de versie niet af te lezen is.
   for (const s of d.osv || []) { if (!s.aantal) continue; const zwaar = s.lekken.some((l) => ['CRITICAL', 'HIGH'].includes(l.ernst));
-    out.push({ key: `sec|lek-versie|${s.naam}`, prioriteit: zwaar ? 'middel' : 'laag', zekerheid: 'aanwijzing', categorie: 'Beveiliging', pagina: '/', aantal: s.aantal, hosts: /header Server op (\S+)/.test(s.bron) ? [s.bron.match(/header Server op (\S+)/)[1]] : [originHost],
+    out.push({ key: `sec|lek-versie|${s.naam}`, prioriteit: zwaar ? 'middel' : 'laag', zekerheid: 'aanwijzing', categorie: 'Beveiliging', pagina: '/', versie: s.versie, zwaar, aantal: s.aantal, hosts: /header Server op (\S+)/.test(s.bron) ? [s.bron.match(/header Server op (\S+)/)[1]] : [originHost],
       titel: L`${s.naam} ${s.versie}: ${s.aantal} ${s.aantal === 1 ? L`bekend lek` : L`bekende lekken`} voor deze versie`,
       klant: L`De portal gebruikt ${s.naam} ${s.versie}. Voor die versie ${s.aantal === 1 ? L`is 1 beveiligingslek` : L`zijn ${s.aantal} beveiligingslekken`} publiek bekend${zwaar ? L`, waaronder ernstige` : ''}. Of de portal er echt kwetsbaar voor is, hangt af van hoe ze de software gebruikt.`,
       webbouwer: L`${s.naam} ${s.versie} (${s.bron}). ${s.lekken.map((l) => `${l.id} (${l.ernst}${l.hersteld.length ? L`, hersteld in ${l.hersteld.join(' / ')}` : ''})`).join('; ')}${s.aantal > s.lekken.length ? L`; en ${s.aantal - s.lekken.length} andere` : ''}. Bron: OSV.dev, opgezocht op versienummer. Niets uitgeprobeerd.` }); }
   if ((d.geoserver || []).length) out.push({ key: 'sec|geoserver-versie', prioriteit: 'te beoordelen', zekerheid: 'aanwijzing', categorie: 'Beveiliging', pagina: '/', hosts: d.geoserver, titel: L`GeoServer: versie te bevestigen`,
     klant: L`De portal haalt kaarten op bij een GeoServer (${d.geoserver.join(', ')}). De versie is van buitenaf niet af te lezen. In 2024 werd een ernstig lek in GeoServer actief misbruikt (CVE-2024-36401). Te bevestigen dat de versie bijgewerkt is.`,
     webbouwer: L`Verzoeken naar /geoserver/ op ${d.geoserver.join(', ')}. Geen versienummer in de antwoorden die de portal zelf opvraagt, en de keuring vraagt geen andere adressen op. Veilig vanaf GeoServer 2.23.6, 2.24.4 en 2.25.2 (geoserver.org, CVE-2024-36401). Niets uitgeprobeerd.` });
-  // C7: de API kaatst een vreemde herkomst terug.
-  const open = (d.actief?.herkomst || []).filter((x) => x.toegelaten === 'weerkaatst' || (x.toegelaten === 'elke herkomst' && x.metSessie) || x.toegelaten === 'null');
-  if (open.length) { const metSessie = open.some((x) => x.metSessie); const cookieOpen = (scan.cookies || []).some((c) => /sess|sid|token|auth|login|jwt/i.test(c.name) && c.sameSite === 'None');
-    out.push({ key: 'sec|api-cors-weerkaatst', prioriteit: metSessie ? (cookieOpen ? 'hoog' : 'middel') : 'laag', zekerheid: 'vastgesteld', categorie: 'Beveiliging', pagina: '/', hosts: open.map((x) => x.host), titel: L`De API laat elke website toe als herkomst`,
-      klant: L`De API aanvaardt verzoeken van om het even welke website${metSessie ? L`, ook met de sessie van de gebruiker` : ''}. Een kwaadwillige website kan dan in de browser van een aangemelde gebruiker ${metSessie ? L`gegevens uit de portal uitlezen` : L`de openbare antwoorden uitlezen`}.`,
-      webbouwer: open.map((x) => L`${x.host}: GET ${x.adres} met Origin ${VREEMDE_HERKOMST} gaf Access-Control-Allow-Origin ${x.toegelaten === 'weerkaatst' ? L`gelijk aan die herkomst` : x.toegelaten === 'null' ? 'null' : '*'}${x.metSessie ? L` en Access-Control-Allow-Credentials true` : ''}`).join(' | ') + L`. Eén leesvraag per dienst, zonder sessie.${metSessie && !cookieOpen ? L` De aanmelding lijkt niet via een cookie met SameSite=None te lopen; dat beperkt het risico.` : ''}` }); }
+  // C7: de API kaatst een vreemde herkomst terug. Per dienst beoordeeld: zie corsPerDienst.
+  const { risico, bedoeld } = corsPerDienst(scan);
+  const perDienst = (l) => l.map((x) => L`${x.host}: GET ${x.adres} met Origin ${VREEMDE_HERKOMST} gaf Access-Control-Allow-Origin ${x.toegelaten === 'weerkaatst' ? L`gelijk aan die herkomst` : x.toegelaten === 'null' ? 'null' : '*'}${x.metSessie ? L` en Access-Control-Allow-Credentials true` : ''}${x.cookies.length ? L`; cookies met SameSite=None: ${x.cookies.join(', ')}` : ''}`).join(' | ') + L`. Eén leesvraag per dienst, zonder sessie.`;
+  if (risico.length) out.push({ key: 'sec|api-cors-weerkaatst', prioriteit: 'hoog', zekerheid: 'aanwijzing', categorie: 'Beveiliging', pagina: '/', hosts: risico.map((x) => x.host), titel: L`Elke website kan verzoeken met de aanmeldcookie sturen en het antwoord lezen`,
+    klant: L`Op ${risico.map((x) => x.host).join(', ')} is elke website toegelaten, en de browser stuurt de aanmeldcookie ook vanaf andere websites mee. Volstaat die cookie als aanmelding, dan kan een kwaadwillige website gegevens lezen in de browser van een aangemelde gebruiker. Of ze volstaat, is niet getest.`,
+    webbouwer: perDienst(risico) + L` Te bevestigen: vraag hetzelfde adres op met alleen de cookie, zonder de kop met het token. Antwoordt de dienst dan met gegevens, dan is het risico reëel.` });
+  if (bedoeld.length) out.push({ key: 'sec|api-cors-open', prioriteit: 'te beoordelen', zekerheid: 'aanwijzing', categorie: 'Beveiliging', pagina: '/', aantal: bedoeld.length, hosts: bedoeld.map((x) => x.host), titel: L`API is open voor elke website: te bevestigen dat het zo bedoeld is`,
+    klant: L`De API aanvaardt verzoeken van elke website. Dat is gewoon bij een API die klanten vanuit hun eigen domein gebruiken. De keuring zag bij deze diensten geen aanmeldcookie die de browser vanaf andere websites meestuurt. Te bevestigen dat dit zo bedoeld is.`,
+    webbouwer: perDienst(bedoeld) + L` De kop Access-Control-Allow-Credentials is alleen nodig als de aanmelding via een cookie loopt.` });
   // C2: adressen die zonder aanmelding antwoorden, zonder persoonsvelden: openbaar bedoeld?
   const vrij = (d.actief?.zonder?.getest || []).filter((x) => x.uitkomst === 'open');
   if (vrij.length) out.push({ key: 'portaal|api-open', prioriteit: 'te beoordelen', zekerheid: 'aanwijzing', categorie: 'Beveiliging', pagina: '/', aantal: vrij.length, hosts: [...new Set(vrij.map((x) => hostVan(x.adres, originHost)))], titel: L`API-adressen antwoorden zonder aanmelding`,
@@ -437,11 +486,11 @@ function overzicht(scan) {
   else {
     const z = a.zonder.getest; const tel = (u) => z.filter((x) => x.uitkomst === u).length;
     uit.push(rij(L`API’s zonder aanmelding`, tel('gegevens') ? L`gegevens zonder aanmelding` : tel('open') ? L`enkele adressen open` : z.length ? L`alles dicht` : L`niet gemeten`, L`${z.length} leesadressen op ${a.hosts.join(', ') || L`geen host`}: ${tel('dicht')} geweigerd (401 of 403), ${tel('doorverwijzing')} doorverwezen, ${tel('open') + tel('leeg')} beantwoord zonder persoonsvelden, ${tel('gegevens')} met persoonsvelden, ${tel('andere') + tel(L`geen antwoord`)} andere.${a.zonder.gestopt ? L` Gestopt: ${a.zonder.gestopt}.` : ''}${a.nietBevestigd?.length ? L` Niet gevraagd op ${a.nietBevestigd.join(', ')} (niet bevestigd als testomgeving).` : ''}`));
-    uit.push(rij(L`Herkomst (CORS)`, (a.herkomst || []).some((x) => ['weerkaatst', 'null'].includes(x.toegelaten)) ? L`vreemde herkomst toegelaten` : L`vreemde herkomst geweigerd`, (a.herkomst || []).map((x) => `${x.host}: ${x.toegelaten === 'geen' ? L`geen toelating` : W(x.toegelaten)}${x.metSessie ? L` met sessie` : ''}`).join('; ') + L`. Eén leesvraag per dienst.`));
-    const af = a.afmelden || {};
-    uit.push(rij(L`Afmelden`, af.stand !== 'gedaan' ? L`niet te beoordelen` : af.na >= 200 && af.na < 300 ? L`oude sessie werkt nog` : L`oude sessie geweigerd`, af.stand !== 'gedaan' ? `${W(af.stand)}.` : L`GET ${af.adres}: ${af.vooraf} vóór het afmelden, ${af.na || L`geen antwoord`} erna. Scherm opnieuw openen: ${af.schermNa || L`niet gemeten`}.`));
+    uit.push(rij(L`Herkomst (CORS)`, corsPerDienst(scan).risico.length ? L`met aanmeldcookie bij ${corsPerDienst(scan).risico.map((x) => x.host).join(', ')}` : (a.herkomst || []).some((x) => ['weerkaatst', 'null'].includes(x.toegelaten)) ? L`vreemde herkomst toegelaten` : L`vreemde herkomst geweigerd`, (a.herkomst || []).map((x) => `${x.host}: ${x.toegelaten === 'geen' ? L`geen toelating` : W(x.toegelaten)}${x.metSessie ? L` met sessie` : ''}`).join('; ') + L`. Eén leesvraag per dienst.`));
+    const af = a.afmelden || {}; const u = afmeldUitkomst(af);
+    uit.push(rij(L`Afmelden`, { geweigerd: L`oude sessie geweigerd`, vertraagd: L`oude sessie pas later geweigerd`, verlopen: L`oude sessie geldig tot het token verviel`, kort: L`oude sessie werkt nog`, geldig: L`oude sessie werkt nog` }[u] || L`niet te beoordelen`, af.stand !== 'gedaan' ? `${W(af.stand)}.` : L`GET ${af.adres}: ${af.vooraf} vóór het afmelden, ${af.na || L`geen antwoord`} erna. Scherm opnieuw openen: ${af.schermNa || L`niet gemeten`}.` + (af.later ? L` Na ${dagen(af.laterNa)}: ${af.later}.` : '') + (u === 'tegengehouden' ? L` Zelf tegengehouden: ${af.tegengehouden.slice(0, 3).join(', ')}.` : '')));
   }
   return uit;
 }
 
-module.exports = { tests, bevindingen, overzicht, AXE_NL, WS_JS, klikModus, geheimen, geheimKlasse, tokenInfo, sessieInfo, leesSoftware, softwareUitHeaders, osv, OSV_PAKKET, axeScan, focusRonde, storing, zonderSessie, herkomst, afmelden, klikAfmelden, VREEMDE_HERKOMST, AANMELD_ADRES };
+module.exports = { tests, bevindingen, overzicht, AXE_NL, WS_JS, klikModus, geheimen, geheimKlasse, tokenInfo, sessieInfo, leesSoftware, softwareUitHeaders, osv, OSV_PAKKET, axeScan, focusRonde, storing, zonderSessie, herkomst, afmelden, afmeldUitkomst, afmeldTicket, corsPerDienst, klikAfmelden, VREEMDE_HERKOMST, AANMELD_ADRES };

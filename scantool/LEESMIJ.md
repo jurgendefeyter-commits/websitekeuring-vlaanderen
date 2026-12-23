@@ -251,8 +251,8 @@ Het technische rapport heeft hiervoor een eigen deel, "Diepere controles".
 **Actieve controles (alleen als je ja zegt).** Dit zijn de enige controles waarbij de tool een vraag stuurt die de portal zelf niet zou sturen. Het blijven gewone leesvragen (GET):
 
 - *API's zonder aanmelding*: de leesadressen die de portal zelf opvroeg, elk één keer zonder sessie, één per seconde en hoogstens 60. Alleen de statuscode en de veldnamen worden bewaard. Remt de server af of antwoordt hij drie keer na elkaar niet, dan stopt de tool.
-- *Herkomst (CORS)*: één leesvraag per dienst met een vreemde herkomst, om te zien of de API elke website toelaat.
-- *Afmelden*: helemaal op het einde klikt de tool op afmelden en herhaalt ze één leesvraag met de oude sessie. Die sessie zit alleen in het geheugen en verdwijnt met het venster. Vindt de tool geen afmeldknop, dan vraagt ze je om zelf af te melden.
+- *Herkomst (CORS)*: één leesvraag per dienst met een vreemde herkomst, om te zien of de API elke website toelaat. Het oordeel is per dienst. Een open API is gewoon als klanten ze vanuit hun eigen domein gebruiken en de aanmelding in een kop zit: dan is het een vraag aan het team. Zwaar weegt het alleen bij een dienst waar de browser een aanmeldcookie ook vanaf vreemde websites meestuurt (SameSite=None).
+- *Afmelden*: helemaal op het einde klikt de tool op afmelden en herhaalt ze één leesvraag met de oude sessie. Die sessie zit alleen in het geheugen en verdwijnt met het venster. Vindt de tool geen afmeldknop, dan vraagt ze je om zelf af te melden. Werkt de oude sessie nog, dan wacht de tool 5 minuten en vraagt ze het nog één keer: laat het venster zolang open. Pas als de sessie dan nog werkt, staat het ticket vast als High. Hield de tool tijdens het afmelden zelf een verzoek tegen, dan staat er "niet te beoordelen".
 
 De tool doet dit alleen op het adres van de portal zelf. Voor elke andere dienst die de portal gebruikt (bijvoorbeeld een kaartserver) vraagt ze eerst: "Is dit een testomgeving waarvoor je toestemming hebt?". Zeg nee als je het niet zeker weet. Verwittig het team van de portal vooraf: een firewall kan op de vragen zonder aanmelding reageren. Vindt de tool zo gegevens zonder aanmelding, dan is dat dezelfde dag te melden.
 
@@ -271,9 +271,13 @@ Zonder menu: `--actief` zet de actieve controles aan, `--alleen-kijken` slaat de
 ]
 ```
 
+**Schermlezers.** Ondersteunt de eigenaar bewust geen schermlezers? Antwoord dan nee op de vraag die de tool de eerste keer stelt, of gebruik `--zonder-schermlezers`. De punten die alleen voor schermlezers gelden (namen, labels en ARIA-attributen), staan dan apart in het rapport en tellen niet mee in de score. Contrast, klikdoelen en bediening met het toetsenbord blijven meetellen. De keuze staat in `runs/<adres>_portaal/instellingen.json`; met `--met-schermlezers` zet je ze terug.
+
+**Scriptfout of niet-opgevangen antwoord.** Een foutmelding zonder leesbare tekst die vlak na een mislukte gegevensvraag komt (bijvoorbeeld een 404), is geen vastgelopen script. De portal vangt dat antwoord dan niet op. Dat ticket krijgt Low.
+
 **Dekkingstabel.** Het technische rapport toont per hoofdstuk van OWASP ASVS 5.0 wat de keuring wel en niet bekeek. Zo is duidelijk wat "geen bevindingen" betekent.
 
-**Opnieuw opmaken.** Is de tool verbeterd en wil je het rapport van een vorige portalkeuring in de nieuwe opmaak, of ook in het Engels, zonder opnieuw aan te melden? Typ `npm run heropmaak -- <map van die keuring>`. De nieuwe bestanden komen in een map ernaast met `-heropmaak` in de naam, in beide talen. Wat de oude scan niet bewaarde, zoals de plaats van een fout in de code of de tijd bij wisselen, kan dan niet verschijnen.
+**Opnieuw opmaken.** Is de tool verbeterd en wil je het rapport van een vorige portalkeuring in de nieuwe opmaak, of ook in het Engels, zonder opnieuw aan te melden? Typ `npm run heropmaak -- <map van die keuring>`. De nieuwe bestanden komen in een map ernaast met `-heropmaak` in de naam, in beide talen. Wat de oude scan niet bewaarde, zoals de plaats van een fout in de code of de tijd bij wisselen, kan dan niet verschijnen. Ook hier werkt `--zonder-schermlezers`.
 
 Na het aanmelden blokkeert de tool opslaan, wijzigen, verwijderen en afmelden. Alleen herkenbare leesverzoeken (zoeken, sessie verlengen) mogen nog. Afmelden mag alleen in de laatste stap van de actieve controles, en dan gaat alleen het afmelden zelf door. Wanneer de tool een tabblad of een rij opent, houdt ze ook berichten over de live verbinding (WebSocket) tegen die iets zouden versturen. Terwijl je zelf in het venster klikt, doet ze dat niet: klik daarom tijdens de keuring zelf niets aan dat iets verstuurt, zoals een noodmelding.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Gebruik: node src/keuring.js <url> [--uitgebreid] [--max-paginas 100] [--extern] [--vertraging 300] [--per-sectie 25] [--geen-vragen]
-//        node src/keuring.js <url> --portaal [--actief | --alleen-kijken] [--actief-hosts host1,host2]   (webapp achter een login; je meldt je zelf aan, zie portaal.js)
+//        node src/keuring.js <url> --portaal [--actief | --alleen-kijken] [--actief-hosts host1,host2] [--zonder-schermlezers]   (webapp achter een login; je meldt je zelf aan, zie portaal.js)
 // Standaard de veilige versie; --uitgebreid voor de volledige keuring.
 // Doet scan -> sitetype en testcases -> goedkeuren -> Playwright-tests -> rapport, en vergelijkt met de vorige keuring.
 // Zonder url (of via `npm start`) opent het menu.
@@ -119,8 +119,10 @@ if (require.main === module) {
     require('./menu');
   } else if (args.includes('--portaal')) {
     // --actief: ook de drie actieve controles (leesvragen zonder aanmelding, vreemde herkomst, afmelden). --alleen-kijken: niet vragen.
+    // --zonder-schermlezers: de eigenaar ondersteunt bewust geen schermlezers; die punten staan apart en tellen niet mee (onthouden per portal).
     // --actief-hosts a,b: andere hosts dan die van de portal waarop de actieve controles mogen (bevestigde testomgevingen).
     require('./portaal').runPortaal(url, { maxPages: Number(opt('--max-paginas', 50)), vertraging: Math.max(500, Number(opt('--vertraging', 1000))),
+      schermlezers: require('./instellingen').uitVlag(args),
       ...(args.includes('--actief') ? { actief: true } : args.includes('--alleen-kijken') ? { actief: false } : {}), ...(opt('--actief-hosts') ? { actiefHosts: opt('--actief-hosts').split(',').map((x) => x.trim()).filter(Boolean) } : {}) })
       .then(() => { vraag.stop(); }).catch((e) => { console.error(`Er ging iets mis: ${e.message}`); process.exit(1); });
   } else {

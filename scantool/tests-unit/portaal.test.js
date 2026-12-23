@@ -2,7 +2,7 @@
 const test = require('node:test'); const assert = require('node:assert');
 const fs = require('fs'); const path = require('path'); const { spawn } = require('child_process');
 const { magVerzoekPortaal, magMenuKlik } = require('../src/veiligheid');
-const { schoonAdres, schoon, runPortaal } = require('../src/portaal');
+const { schoonAdres, schoon, runPortaal, nietOpgevangen, ZONDER_TEKST } = require('../src/portaal'); const INST = require('../src/instellingen');
 const A = 'https://dev.voorbeeld.be';
 const mag = (method, p, postData) => magVerzoekPortaal({ method, url: A + p, postData }).ok;
 
@@ -34,7 +34,7 @@ const run = async (extra, poort, vooraf = null, opties = {}) => {
     if (vooraf) { fs.mkdirSync(hostDir, { recursive: true }); vooraf(hostDir); }
     await new Promise((r) => setTimeout(r, 800));
     // osv: false = de databank van bekende lekken niet bevragen (tests met de nagemaakte databank geven zelf een adres mee).
-    const r = await runPortaal(url, { headless: true, interactief: false, vertraging: 0, osv: false, actiefTempo: 0, ...(typeof opties === 'function' ? opties(url) : opties), aanmelden: async (p) => {
+    const r = await runPortaal(url, { headless: true, interactief: false, vertraging: 0, osv: false, actiefTempo: 0, afmeldWacht: 500, ...(typeof opties === 'function' ? opties(url) : opties), aanmelden: async (p) => {
       await p.fill('[name=g]', 'test'); await p.fill('[name=w]', 'test-portaal'); await p.click('form button'); await p.waitForSelector('nav'); } });
     r.wijzigingen = await (await fetch(`http://localhost:${poort}/test/wijzigingen`)).json();
     r.csv = fs.readFileSync(path.join(r.runDir, 'bevindingen.csv'), 'utf8'); r.rapport = fs.readFileSync(path.join(r.runDir, 'rapport.html'), 'utf8'); r.samenvatting = fs.readFileSync(path.join(r.runDir, 'samenvatting.html'), 'utf8');
@@ -279,8 +279,8 @@ test('pakket C: GeoServer zonder leesbare versie is een vraag aan het team, niet
 test('pakket C op de herstelde testportal met token en open CORS: sessie, herkomst en afmelden', { timeout: 240000 }, async () => {
   const r = await run(['--hersteld', '--jwt', '--cors'], 4397, null, (url) => ({ actief: true, osv: true, osvUrl: new URL('/test/osv', url).href })); const k = r.findings.map((f) => f.key);
   assert.deepStrictEqual(r.wijzigingen, []);
-  for (const x of ['portaal|sessie-lang', 'portaal|geen-tweede-stap', 'sec|api-cors-weerkaatst']) assert.ok(k.includes(x), `${x} ontbreekt in ${k}`);
-  for (const x of ['test|portaal|afmelden', 'test|portaal|api-zonder-sessie', 'test|portaal|storing-melding', 'test|portaal|live-herstel', 'portaal|geheim-in-antwoord']) assert.ok(!k.includes(x), `${x} hoort er niet te zijn`);
+  for (const x of ['portaal|sessie-lang', 'portaal|geen-tweede-stap', 'sec|api-cors-open']) assert.ok(k.includes(x), `${x} ontbreekt in ${k}`);
+  for (const x of ['test|portaal|afmelden', 'test|portaal|api-zonder-sessie', 'test|portaal|storing-melding', 'test|portaal|live-herstel', 'portaal|geheim-in-antwoord', 'sec|api-cors-weerkaatst']) assert.ok(!k.includes(x), `${x} hoort er niet te zijn`);
   assert.ok(!k.some((x) => x.startsWith('a11y|') || x.startsWith('sec|lek-versie')), k.join());
   const d = r.scan.portaal.diep; const tok = d.sessie.tokens[0];
   assert.ok(tok && tok.opslag === 'localStorage' && tok.geldig === 30 * 86400 && tok.amr.join() === 'pwd', JSON.stringify(tok));
@@ -289,4 +289,60 @@ test('pakket C op de herstelde testportal met token en open CORS: sessie, herkom
   assert.ok(!/eyJ[A-Za-z0-9_-]{8,}/.test((inhoud(r) + r.csv + r.rapport + r.en.rapport + r.en.csv).replace(/src="data:[^"]*"/g, '')), 'de waarde van het token staat nergens');
   assert.deepStrictEqual(nederlandsIn(r.en.rapport, r), [], 'Nederlands in het Engelse rapport'); assert.deepStrictEqual(nederlandsIn(r.en.samenvatting, r), [], 'Nederlands in de Engelse samenvatting');
   assert.deepStrictEqual(require('../src/taal').gemist(), [], 'teksten zonder Engelse vertaling');
+});
+// Vijf aanpassingen na de reactie van een ontwikkelteam (23 december).
+test('afmelden: het oordeel volgt uit wat gemeten is', () => {
+  const u = (x) => D.afmeldUitkomst({ stand: 'gedaan', vooraf: 200, na: 200, schermNa: 'aanmeldscherm', ...x });
+  assert.strictEqual(u({ na: 401 }), 'geweigerd'); assert.strictEqual(u({}), 'kort', 'een oudere scan mat alleen vlak na het afmelden');
+  assert.strictEqual(u({ later: 200 }), 'geldig'); assert.strictEqual(u({ later: 401 }), 'vertraagd'); assert.strictEqual(u({ later: 401, verlopen: true }), 'verlopen');
+  assert.strictEqual(u({ tegengehouden: ['PUT /api/logout'] }), 'tegengehouden'); assert.strictEqual(u({ na: 401, tegengehouden: ['PUT /api/x'] }), 'geweigerd', 'een geweigerde sessie is goed, ook als de tool iets tegenhield');
+  assert.strictEqual(u({ na: 0 }), 'geen antwoord'); assert.strictEqual(u({ na: 401, schermNa: 'nog open' }), 'geldig'); assert.strictEqual(D.afmeldUitkomst({ stand: 'geen afmeldknop gevonden' }), 'niet gemeten');
+  assert.strictEqual(D.afmeldTicket({ stand: 'gedaan', na: 200, later: 200 }).zekerheid, undefined, 'nog geldig na minuten: vastgesteld');
+  assert.strictEqual(D.afmeldTicket({ stand: 'gedaan', na: 200 }).zekerheid, 'aanwijzing'); assert.strictEqual(D.afmeldTicket({ stand: 'gedaan', na: 200, later: 401 }).prioriteit, 'laag');
+});
+test('CORS per dienst: alleen zwaar waar vreemde websites de aanmeldcookie meesturen', () => {
+  const h = (host, meer = {}) => ({ host, adres: `${host}/x`, status: 401, toegelaten: 'weerkaatst', metSessie: true, ...meer });
+  const c = (domain, name = 'authenticationToken', sameSite = 'None') => ({ name, domain, sameSite, httpOnly: true, secure: true });
+  const scan = { origin: A, pages: [], cookies: [c('comms.voorbeeld.be'), c('auth.voorbeeld.be', 'GCLB', 'Lax'), c('geo.voorbeeld.be', 'taal'), c('.kaart.be')],
+    portaal: { diep: { software: [], actief: { stand: 'uitgevoerd', hosts: [], zonder: { getest: [] }, herkomst: [h('comms.voorbeeld.be'), h('auth.voorbeeld.be'), h('geo.voorbeeld.be'), h('api.kaart.be:8443', { metSessie: false }), h('dicht.voorbeeld.be', { toegelaten: 'geen', metSessie: false })] } } } };
+  const f = D.bevindingen(scan); const zwaar = f.find((x) => x.key === 'sec|api-cors-weerkaatst'); const vraag = f.find((x) => x.key === 'sec|api-cors-open');
+  assert.deepStrictEqual([zwaar.prioriteit, zwaar.zekerheid, zwaar.hosts], ['hoog', 'aanwijzing', ['comms.voorbeeld.be']]); assert.ok(/authenticationToken/.test(zwaar.webbouwer));
+  assert.deepStrictEqual([vraag.prioriteit, vraag.hosts], ['te beoordelen', ['auth.voorbeeld.be', 'geo.voorbeeld.be', 'api.kaart.be:8443']], 'zonder credentials of zonder aanmeldcookie: een vraag');
+});
+test('een niet-opgevangen antwoord is geen vastgelopen script; een echte programmeerfout wel', () => {
+  const p = (x) => ({ pageErrors: [ZONDER_TEKST], consoleErrors: ['Failed to load resource: 404'], foutDetails: [{ tekst: ZONDER_TEKST, plaats: [], t: 4968 }], apiFouten: [{ methode: 'GET', adres: 'auth.voorbeeld.be/email/smtp', status: 404, t: 4919 }], ...x });
+  assert.strictEqual(nietOpgevangen(p({}))[0].status, 404);
+  assert.strictEqual(nietOpgevangen(p({ apiFouten: [] })), null); assert.strictEqual(nietOpgevangen(p({ apiFouten: [{ status: 404, t: 100 }] })), null, 'te lang ervoor');
+  assert.strictEqual(nietOpgevangen(p({ apiFouten: [{ status: 500, t: 4919 }] })), null, 'een serverfout staat al apart');
+  assert.strictEqual(nietOpgevangen(p({ pageErrors: ['x is undefined'], foutDetails: [{ tekst: 'x is undefined', plaats: ['(/main.js:1:2)'], t: 4968 }] })), null);
+  assert.strictEqual(nietOpgevangen(p({ consoleErrors: ['ERROR TypeError'] })), null); assert.strictEqual(nietOpgevangen({ pageErrors: [], foutDetails: [], apiFouten: [] }), null);
+});
+test('schermlezers: alleen de punten die niemand anders raken', () => {
+  for (const k of ['portaal|namen', 'portaal|taal', 'a11y|aria-allowed-attr', 'a11y|image-alt', 'a11y|link-name', 'a11y|aria-progressbar-name', 'a11y|label', 'a11y|html-has-lang']) assert.ok(INST.alleenSchermlezer(k), k);
+  for (const k of ['a11y|color-contrast', 'a11y|target-size', 'a11y|focus-zichtbaar', 'a11y|aria-hidden-focus', 'a11y|scrollable-region-focusable', 'a11y|meta-viewport', 'a11y|label-content-name-mismatch', 'a11y|link-in-text-block', 'sec|cookies', 'traag']) assert.ok(!INST.alleenSchermlezer(k), k);
+  assert.deepStrictEqual([['--zonder-schermlezers'], ['--met-schermlezers'], []].map(INST.uitVlag), [false, true, undefined]);
+});
+test('na de reactie: late weigering, niet-opgevangen 404, één ticket voor Jetty en geen schermlezers', { timeout: 240000 }, async () => {
+  const r = await run(['--hersteld', '--vang-niet', '--laat-afmelden', '--jetty'], 4398, (dir) => fs.writeFileSync(path.join(dir, 'tickets.json'), JSON.stringify({ volgende: 9, nummers: { 'sec|lek-versie|Jetty': 'PK-008', 'sec|server-eol|Jetty 9.4': 'PK-004' } })),
+    (url) => ({ actief: true, osv: true, osvUrl: new URL('/test/osv', url).href, afmeldWacht: 9000, schermlezers: false })); const k = r.findings.map((f) => f.key); const van = (x) => r.findings.find((f) => f.key === x);
+  assert.deepStrictEqual(r.wijzigingen, []);
+  // Afmelden: eerst nog 200, negen seconden later 401. Dat is een vertraging, geen sessie die blijft bestaan.
+  const af = r.scan.portaal.diep.actief.afmelden; assert.ok(af.na === 200 && af.later === 401 && af.laterNa === 9, JSON.stringify(af));
+  assert.strictEqual(van('test|portaal|afmelden').prioriteit, 'laag'); assert.ok(/Enkele minuten later weigert/.test(van('test|portaal|afmelden').klant));
+  // De 404 die de portal niet opvangt.
+  const s = van('script|/app/buildings'); assert.ok(s, k.join()); assert.deepStrictEqual([s.prioriteit, s.nietOpgevangen], ['laag', 404], JSON.stringify(s)); assert.ok(!/loopt een script vast/.test(s.klant + r.samenvatting + r.rapport));
+  assert.ok(/Antwoord 404 van de server wordt niet opgevangen op het scherm Gebouwen/.test(s.ticket.titel));
+  // Jetty: het ticket over de ondersteuning blijft en noemt ook de lekken en het oude nummer.
+  const j = van('sec|server-eol|Jetty 9.4'); assert.ok(!k.includes('sec|lek-versie|Jetty')); assert.strictEqual(j.nummer, 'PK-004'); assert.ok(/1 beveiligingslek/.test(j.klant) && /CVE-2099-0001/.test(j.webbouwer) && /PK-008/.test(j.webbouwer), j.webbouwer);
+  // De keuze voor schermlezers wordt onthouden in de scan, en het rapport zegt het.
+  assert.strictEqual(r.scan.portaal.schermlezers, 'niet ondersteund'); assert.ok(/ondersteunt ze bewust niet/.test(r.samenvatting));
+  assert.deepStrictEqual(nederlandsIn(r.en.rapport, r), [], 'Nederlands in het Engelse rapport'); assert.deepStrictEqual(nederlandsIn(r.en.samenvatting, r), [], 'Nederlands in de Engelse samenvatting'); assert.deepStrictEqual(require('../src/taal').gemist(), []);
+});
+test('hield de tool zelf een verzoek tegen bij het afmelden, dan is de uitkomst niet te beoordelen en een oud ticket niet hersteld', { timeout: 240000 }, async () => {
+  const r = await run(['--hersteld', '--ander-afmelden'], 4399, (dir) => { const d = path.join(dir, '2026-01-01T00-00-00-000Z'); fs.mkdirSync(d); const f = (key, nummer) => ({ key, nummer, prioriteit: 'hoog', klant: 'x', pagina: '/' });
+    fs.writeFileSync(path.join(d, 'bevindingen.json'), JSON.stringify([f('test|portaal|afmelden', 'PK-001'), f('portaal|namen', 'PK-002')])); fs.writeFileSync(path.join(d, 'scan.json'), JSON.stringify({ modus: 'portaal', scannedAt: '2026-01-01T00:00:00Z' })); }, { actief: true });
+  const af = r.scan.portaal.diep.actief.afmelden; assert.ok(af.na === 200 && af.tegengehouden.join() === 'PUT /api/logout' && !af.later, JSON.stringify(af));
+  const t = r.tests.find((x) => /Na afmelden/.test(x.title)); assert.strictEqual(t.status, 'skipped'); assert.ok(/hield de tool zelf PUT \/api\/logout tegen/.test(t.notes.join()), t.notes.join());
+  assert.ok(!r.findings.some((f) => f.key === 'test|portaal|afmelden')); assert.deepStrictEqual(r.compared.fixed.map((f) => f.nummer), ['PK-002'], 'alleen wat echt opnieuw gemeten is, telt als hersteld');
+  assert.ok(/nog open: PK-001/.test(r.rapport));
 });

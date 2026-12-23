@@ -14,6 +14,7 @@ const norm = require('./norm');
 const { renderReport } = require('./report');
 const apiLog = require('./api');
 const D = require('./diep');
+const INST = require('./instellingen');
 const V = require('./vraag');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -181,13 +182,15 @@ async function portaalScan(url, o = {}) {
     let bewaking = false; let rec = null; let lezen = []; let gezien = new Set(); let versie = null; const geblokkeerd = new Map();
     // Pakket C. fout: bootst een serverfout na in de browser. afmeldModus: alleen op het einde, laat het afmeldverzoek door.
     // leesAdres en oud blijven in het geheugen: de echte adressen en de sessie komen nooit in een bestand.
-    const diep = o.diep !== false; let fout = null; let afmeldModus = false; const leesAdres = new Map(); let oud = null; let oudOp = 0; const geoserver = new Set();
+    const diep = o.diep !== false; let fout = null; let afmeldModus = false; let eerderGeblokkeerd = new Set(); const bijAfmelden = new Set(); const leesAdres = new Map(); let oud = null; let oudOp = 0; const geoserver = new Set();
     await ctx.route('**/*', (route) => {
       if (!bewaking) return route.continue();
       const q = route.request(); const v = (afmeldModus ? magVerzoekAfmelden : magVerzoekPortaal)({ method: q.method(), url: q.url(), postData: q.postData() || '' });
       if (v.ok) return fout && fout(q) ? route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }) : route.continue();
       const k = `${q.method()} ${schoonAdres(q.url(), origin)}`; geblokkeerd.set(k, (geblokkeerd.get(k) || 0) + 1);
       if (rec && eigen(q.url())) rec.geblokkeerd.push(k);
+      // Tijdens het afmelden: een verzoek dat de portal nog niet eerder stuurde, kan bij het afmelden horen. Dan is de uitkomst niet te beoordelen.
+      if (afmeldModus && eigen(q.url()) && !eerderGeblokkeerd.has(k)) bijAfmelden.add(k);
       return route.abort('blockedbyclient');
     });
     // Live verbinding (WebSocket): opent ze, en komen er gegevens binnen? De snelheid van een echt alarm meten we niet (vraagt een testtoestel).
@@ -197,7 +200,7 @@ async function portaalScan(url, o = {}) {
     // Bij elke fout ook de plaats in de code en het moment (ms sinds het openen van het scherm): daarmee kan een ontwikkelaar ze terugvinden.
     page.on('console', (m) => { if (!rec || m.type() !== 'error') return; const t = schoon(m.text()); rec.consoleErrors.push(t);
       const l = m.location(); if (!/Failed to load resource/.test(t) && l?.url) rec.foutDetails.push({ tekst: t, plaats: [`(${schoonAdres(l.url, origin)}:${l.lineNumber}:${l.columnNumber})`], t: Date.now() - rec.t0 }); });
-    page.on('pageerror', (e) => { if (!rec) return; const t = /^\W*\w{0,3}\W*$/.test(e.message) ? 'Niet opgevangen fout zonder leesbare tekst' : schoon(e.message);
+    page.on('pageerror', (e) => { if (!rec) return; const t = /^\W*\w{0,3}\W*$/.test(e.message) ? ZONDER_TEKST : schoon(e.message);
       rec.pageErrors.push(t); rec.foutDetails.push({ tekst: t, plaats: stackPlaats(e.stack, origin), t: Date.now() - rec.t0 }); });
     page.on('request', (q) => {
       if (/\/geoserver\//i.test(q.url())) { try { geoserver.add(new URL(q.url()).host); } catch { /* geen */ } }
@@ -457,7 +460,7 @@ async function portaalScan(url, o = {}) {
     if (diep && !afgebroken) {
       let aan = o.actief; const hosts = [...new Set([...leesAdres.values()].map((u) => new URL(u).host))]; const eigenHost = start.host;
       if (aan === undefined && o.interactief) {
-        console.log(`\n   Actieve controles (pakket C). Tot nu toe keek de tool alleen. Deze drie controles sturen leesvragen (GET) die de portal zelf niet zou sturen:\n     - ${leesAdres.size} API-adressen één keer opvragen zonder aanmelding, één per seconde\n     - per dienst één leesvraag met een vreemde herkomst (CORS)\n     - op het einde afmelden en één leesvraag herhalen met de oude sessie\n   Doe dit alleen op een testomgeving en met toestemming van de eigenaar. Verwittig de eigenaar vooraf: een firewall kan erop reageren.`);
+        console.log(`\n   Actieve controles (pakket C). Tot nu toe keek de tool alleen. Deze drie controles sturen leesvragen (GET) die de portal zelf niet zou sturen:\n     - ${leesAdres.size} API-adressen één keer opvragen zonder aanmelding, één per seconde\n     - per dienst één leesvraag met een vreemde herkomst (CORS)\n     - op het einde afmelden en één leesvraag herhalen met de oude sessie; werkt die nog, dan na 5 minuten nog één keer\n   Doe dit alleen op een testomgeving en met toestemming van de eigenaar. Verwittig de eigenaar vooraf: een firewall kan erop reageren.`);
         aan = await V.jaNee('   Deze actieve controles uitvoeren?', false);
       }
       if (!aan) D2.actief = { stand: aan === false ? 'niet gekozen' : 'niet gevraagd' };
@@ -478,8 +481,8 @@ async function portaalScan(url, o = {}) {
           let af = { stand: 'niet uitgevoerd' };
           if (!oud || !toe.includes(new URL(oud.url).host)) af = { stand: 'geen leesvraag met sessie gezien' };
           else if (await opLogin(page)) af = { stand: 'de sessie was al weg' };
-          else { console.log('   Afmelden en nagaan of de oude sessie nog werkt'); afmeldModus = true; rec = null;
-            af = await D.afmelden(page, { request: los, oud, opLogin: () => opLogin(page), schermUrl: schermen[0].url,
+          else { console.log('   Afmelden en nagaan of de oude sessie nog werkt'); afmeldModus = true; rec = null; eerderGeblokkeerd = new Set(geblokkeerd.keys());
+            af = await D.afmelden(page, { request: los, oud, opLogin: () => opLogin(page), schermUrl: schermen[0].url, wacht: o.afmeldWacht, tegengehouden: () => [...bijAfmelden],
               zelf: async () => (o.afmelden ? o.afmelden(page) : o.interactief ? !/^o/i.test((await V.vraag('   De tool vond geen afmeldknop. Klik zelf op afmelden in het browservenster en druk daarna op Enter (of typ o om over te slaan): ')) || '') : false) });
             afmeldModus = false; }
           D2.actief = { stand: 'uitgevoerd', hosts: toe, nietBevestigd: hosts.filter((x) => !toe.includes(x)), zonder: zonderApi, herkomst: cors, afmelden: af };
@@ -509,8 +512,8 @@ function portaalTests(scan) {
   const metScript = scan.pages.filter((x) => [...(x.pageErrors || []), ...(x.consoleErrors || []).filter((m) => !/Failed to load resource/.test(m))].length);
   // Hield de tool op een scherm zelf een verzoek tegen, dan zijn de scriptfouten daar niet te beoordelen (een oudere scan bewaarde alleen het totaal).
   const nietBeoordeeld = scan.pages.filter((x) => (x.scriptOnzeker ?? x.foutenDoorBewaking) && !metScript.includes(x));
-  add('scriptfouten', 'middel', L`Schermen laden zonder scriptfout`, L`Geen scriptfouten op de schermen`, L`Op een scherm loopt een script vast. Een onderdeel van het scherm werkt mogelijk niet.`,
-    L`Niet-opgevangen fouten in de browser, genoteerd terwijl elk scherm openging.` + (nietBeoordeeld.length ? L` Niet te beoordelen op ${nietBeoordeeld.length} van de ${scan.pages.length} schermen (${nietBeoordeeld.map((x) => x.naam).join(', ')}): de tool hield daar zelf een verzoek tegen.` : ''), { fout: metScript.map((x) => L`${x.naam}: een script loopt vast (zie het ticket over dit scherm)`),
+  add('scriptfouten', 'middel', L`Schermen laden zonder scriptfout`, L`Geen scriptfouten op de schermen`, L`Een scherm geeft een niet-opgevangen fout. Een onderdeel van het scherm werkt mogelijk niet.`,
+    L`Niet-opgevangen fouten in de browser, genoteerd terwijl elk scherm openging.` + (nietBeoordeeld.length ? L` Niet te beoordelen op ${nietBeoordeeld.length} van de ${scan.pages.length} schermen (${nietBeoordeeld.map((x) => x.naam).join(', ')}): de tool hield daar zelf een verzoek tegen.` : ''), { fout: metScript.map((x) => { const af = nietOpgevangen(x); return af ? L`${x.naam}: de portal vangt een antwoord ${af[0].status} van de server niet op (zie het ticket over dit scherm)` : L`${x.naam}: een script loopt vast (zie het ticket over dit scherm)`; }),
       nota: nietBeoordeeld.length === scan.pages.length ? L`Niet te beoordelen: ${nietBeoordeeld.map((x) => x.naam).join(', ')} (de tool hield daar zelf een verzoek tegen).` : null }, scan.pages.map((x) => ({ title: x.naam, ok: !metScript.includes(x) })));
   cases[cases.length - 1].bevindingElders = true;
   add('aangemeld-blijven', 'middel', L`Gebruiker blijft aangemeld na het herladen van een scherm`, L`Gebruikers blijven aangemeld na herladen`, L`Wie een scherm herlaadt, moet zich opnieuw aanmelden.`,
@@ -586,6 +589,17 @@ function portaalBevindingen(scan) {
   return out.map((f) => ({ ...f, pagina: rel(f.pagina) }));
 }
 
+// Gooit een webapp het antwoord van een mislukte gegevensvraag als fout, dan heeft die fout geen leesbare tekst en geen plaats in de code.
+// Volgt ze kort op een antwoord 4xx, dan is dat antwoord niet opgevangen; dat is geen vastgelopen script. Geeft die antwoorden terug, of null.
+const ZONDER_TEKST = 'Niet opgevangen fout zonder leesbare tekst';
+function nietOpgevangen(p) {
+  const fouten = (p.foutDetails || []).filter((d) => d.tekst);
+  if (!p.pageErrors?.length || fouten.length < p.pageErrors.length || (p.consoleErrors || []).some((m) => !/Failed to load resource/.test(m))) return null;
+  if (!fouten.every((d) => [ZONDER_TEKST, W(ZONDER_TEKST)].includes(d.tekst) && !d.plaats?.length && d.t != null)) return null;
+  const vlakVoor = (d) => (p.apiFouten || []).filter((a) => a.status >= 400 && a.status < 500 && a.t != null && d.t >= a.t && d.t - a.t <= 2000);
+  return fouten.every((d) => vlakVoor(d).length) ? [...new Set(fouten.flatMap(vlakVoor))] : null;
+}
+
 // Een scriptfout krijgt de plaats in de code erbij. Mislukte op hetzelfde scherm ook een gegevensvraag, dan is dat vermoedelijk
 // de oorzaak: één bevinding in plaats van twee.
 function eenBug(f, scan) {
@@ -601,6 +615,12 @@ function eenBug(f, scan) {
     uit.webbouwer += L` | Op hetzelfde scherm: ${af.map((a) => `${a.methode} ${a.adres} (HTTP ${a.status}${a.t != null ? L`, ${a.t} ms na het openen` : ''})`).join(', ')}`;
     uit.hosts = [originHost, ...new Set(af.map((a) => (a.adres.startsWith('/') ? originHost : a.adres.split(/[/?]/)[0])))];
   }
+  const gemistAntwoord = nietOpgevangen(p);
+  if (gemistAntwoord) {
+    const status = gemistAntwoord[0].status;
+    Object.assign(uit, { nietOpgevangen: status, prioriteit: 'laag', zekerheid: 'aanwijzing', titel: L`Antwoord ${status} van de server wordt niet opgevangen op het scherm ${p.naam}`,
+      klant: L`Op het scherm ${p.naam} geeft de server op een gegevensvraag het antwoord ${status}, en de portal vangt dat niet op. Er is geen teken dat het scherm daardoor vastloopt. Te bevestigen dat de gebruiker niets mist.` });
+  }
   return uit;
 }
 
@@ -608,6 +628,17 @@ function eenBug(f, scan) {
 const NIET_VOOR_PORTAAL = /^(home-contact|home-tekst|kopiepaginas|sitemap|taakpaginas|traag|sec\|(spf|dmarc|api-velden|cookies|login-publiek)$)/;
 // Teksten van de gewone keuring spreken over "uw site" en "de koppeling": bij een portal is dat de portal en haar API.
 const portaalTaal = (t) => (t == null ? t : huidig() === 'en' ? String(t).replace(/The integration behind your site/g, 'The API behind the portal').replace(/\bThe integration\b/g, 'The API').replace(/\bthe integration\b/g, 'the API').replace(/\byour (web)?site\b/g, 'the portal') : String(t).replace(/De koppeling achter uw site/g, 'De API achter de portal').replace(/\bDe koppeling\b/g, 'De API').replace(/\bde koppeling\b/g, 'de API').replace(/\buw site\b/g, 'de portal'));
+
+// Software zonder ondersteuning én met bekende lekken (bv. Jetty 9.4): dezelfde oplossing, dus één ticket. Het ticket over de ondersteuning blijft.
+function voegSoftwareSamen(findings) {
+  for (const eol of findings.filter((f) => f.key.startsWith('sec|server-eol|'))) {
+    const [, naam, versie] = eol.key.slice(15).match(/^(.*?)\s+(\d[\w.]*)$/) || []; const i = findings.findIndex((f) => f.key === `sec|lek-versie|${naam}` && String(f.versie || '').startsWith(versie)); if (i < 0) continue;
+    const lek = findings[i]; const orde = ['hoog', 'middel', 'laag', 'te beoordelen'];
+    eol.samengevoegd = [lek.key]; eol.prioriteit = orde[Math.min(orde.indexOf(eol.prioriteit), orde.indexOf(lek.prioriteit))]; eol.hosts = [...new Set([...(eol.hosts || []), ...lek.hosts])];
+    eol.klant += L` Voor versie ${lek.versie} ${lek.aantal === 1 ? L`is ook 1 beveiligingslek` : L`zijn ook ${lek.aantal} beveiligingslekken`} publiek bekend${lek.zwaar ? L`, waaronder ernstige` : ''}. Of de dienst er kwetsbaar voor is, is niet getest.`;
+    eol.webbouwer += ` | ${lek.webbouwer}`; findings.splice(i, 1);
+  }
+}
 
 const PDF_SCHAAL = 0.8; // het technische rapport van een portal op 80%: de brede tabellen passen dan op de pagina
 // Stap 3: van een scan naar bevindingen, tickets en de rapporten. Staat los van de scan, zodat een bewaarde scan
@@ -644,7 +675,7 @@ async function opmaak(scan, { hostDir, runDir, previous = null, bewaarScan = tru
   const basis = buildFindings(scan, cases, tests, runDir); const extra = portaalBevindingen(scan);
   const orde = { hoog: 0, middel: 1, laag: 2, 'te beoordelen': 3 };
   const findings = [...basis.filter((f) => !NIET_VOOR_PORTAAL.test(f.key)), ...extra].map((f) => ({ ...f, portaal: true, klant: portaalTaal(f.klant), titel: portaalTaal(f.titel), ...(f.categorie === 'Klantproces' ? { categorie: 'Testcase' } : {}), ...(f.key.endsWith('zonder-aanmelden') ? { dringend: true, categorie: 'Beveiliging', titel: L`Gegevens zichtbaar zonder aanmelding` } : {}),
-    ...(f.key.endsWith('api-zonder-sessie') ? { dringend: true, categorie: 'Beveiliging', titel: L`API geeft gegevens zonder aanmelding` } : {}), ...(f.key.endsWith('|afmelden') ? { categorie: 'Beveiliging', titel: L`Sessie blijft geldig na afmelden` } : {}),
+    ...(f.key.endsWith('api-zonder-sessie') ? { dringend: true, categorie: 'Beveiliging', titel: L`API geeft gegevens zonder aanmelding` } : {}), ...(f.key.endsWith('|afmelden') ? { categorie: 'Beveiliging', ...D.afmeldTicket(scan.portaal.diep?.actief?.afmelden) } : {}),
     // Nagebootst in de browser en herkend aan meldingsvakken en woorden: een aanwijzing, met de hand te bevestigen.
     ...(/\|(storing-melding|live-herstel)$/.test(f.key) ? { zekerheid: 'aanwijzing' } : {}) }))
     .map((f) => (f.key.startsWith('script|') ? eenBug(f, scan) : f)).map((f) => {
@@ -652,7 +683,15 @@ async function opmaak(scan, { hostDir, runDir, previous = null, bewaarScan = tru
       if (!/^sec\|(server-eol|api-versie-headers)/.test(f.key)) return f;
       const hosts = T.hostsMetVersie(scan, new URL(scan.origin).host); if (!hosts.length) return f;
       return { ...f, hosts, klant: f.klant.replace(en ? /^The API( behind the portal)?/ : /^De API( achter de portal)?/, L`De dienst op ${hosts.join(', ')}`), titel: f.titel?.replace(en ? /^The API shows/ : /^De API toont/, L`Een dienst toont`), webbouwer: L`${f.webbouwer} Gezien op: ${hosts.join(', ')}.` };
-    }).sort((a, b) => orde[a.prioriteit] - orde[b.prioriteit]);
+    });
+  voegSoftwareSamen(findings); findings.sort((a, b) => orde[a.prioriteit] - orde[b.prioriteit]);
+  // Ondersteunt de portal bewust geen schermlezers (instellingen.json), dan staan die punten apart en tellen ze niet mee.
+  const keuze = INST.lees(hostDir).schermlezers || scan.portaal.schermlezers;
+  if (keuze) scan.portaal.schermlezers = keuze;
+  if (keuze === INST.NIET) {
+    for (const f of findings) if (INST.alleenSchermlezer(f.key)) f.buiten = 'schermlezers';
+    const over = findings.filter((f) => f.key.startsWith('a11y|') && !f.buiten); for (const f of over) f.gewicht = Math.min(1, 2 / over.length);
+  }
   norm.verrijk(findings); // normreferenties en ernstreden per bevinding
 
   const lees = (f) => { try { return JSON.parse(fs.readFileSync(path.join(hostDir, previous, f), 'utf8')); } catch { return null; } };
@@ -662,6 +701,7 @@ async function opmaak(scan, { hostDir, runDir, previous = null, bewaarScan = tru
   let bekend = {}; try { bekend = JSON.parse(fs.readFileSync(nummerBestand, 'utf8')); } catch { bekend = { nummers: Object.fromEntries((vorigeBevindingen || []).filter((f) => f.nummer).map((f) => [f.key, f.nummer])) }; }
   const nummers = T.verrijk(findings, scan, bekend, (f) => (!f.key.startsWith('script|') ? W(rule(f, scan.platform).advies)
     : f.oorzaak ? L`Het antwoord opvangen in de code, of de gegevensvraag niet sturen.` : L`De fout nabootsen met de stappen hierboven en herstellen.`));
+  for (const f of findings) { const oud = (f.samengevoegd || []).map((k) => bekend.nummers?.[k]).filter(Boolean); if (oud.length) f.webbouwer += L` Eerder ook apart gemeld als ${oud.join(', ')}.`; }
   const aanvaard = T.leesAanvaard(path.join(hostDir, 'aanvaard.json'));
   const nietGebruikt = T.pasAanvaardToe(findings, aanvaard.lijst);
   if (!en) for (const m of [...aanvaard.fouten, ...nietGebruikt]) console.log(`   Aanvaard-lijst: ${m}`);
@@ -691,10 +731,16 @@ async function opmaak(scan, { hostDir, runDir, previous = null, bewaarScan = tru
   for (const m of nietGebruikt) unchecked.push(L`aanvaard-lijst, ${m}`);
 
   const vorigeScan = previous && lees('scan.json');
-  const compared = compare(findings, vorigeBevindingen);
+  // Wat deze keer niet gemeten is of nu in een ander ticket zit, is niet hersteld: niet meetellen in de vergelijking.
+  const opgegaan = new Set(findings.flatMap((f) => f.samengevoegd || [])); const nietGemeten = new Set(cases.filter((c) => tests.find((t) => t.id === c.id)?.status === 'skipped').map((c) => `test|${c.sleutel}`));
+  if (dp?.actief?.stand !== 'uitgevoerd') for (const k of ['sec|api-cors-weerkaatst', 'sec|api-cors-open', 'portaal|api-open', 'test|portaal|afmelden', 'test|portaal|api-zonder-sessie']) nietGemeten.add(k);
+  if (findings.some((f) => f.key === 'sec|api-cors-open')) opgegaan.add('sec|api-cors-weerkaatst');
+  const huidige = new Set(findings.map((f) => f.key)); const open = (vorigeBevindingen || []).filter((f) => nietGemeten.has(f.key) && !huidige.has(f.key));
+  if (open.length) unchecked.push(L`niet opnieuw gemeten en dus nog open: ${open.map((f) => f.nummer || f.key).join(', ')}`);
+  const compared = compare(findings, vorigeBevindingen && vorigeBevindingen.filter((f) => huidige.has(f.key) || !(opgegaan.has(f.key) || nietGemeten.has(f.key))));
   fs.mkdirSync(runDir, { recursive: true }); if (!en) fs.writeFileSync(nummerBestand, JSON.stringify(nummers, null, 2));
   const schrijf = (f, d) => fs.writeFileSync(path.join(runDir, f), typeof d === 'string' ? d : JSON.stringify(d, null, 2));
-  const data = (previousScores) => ({ scan, findings: findings.filter((f) => !f.aanvaard), tests, cases, previousScores });
+  const data = (previousScores) => ({ scan, findings: findings.filter((f) => !f.aanvaard && !f.buiten), tests, cases, previousScores });
   if (en) {
     schrijf('findings-en.csv', norm.csvBijlage(compared.current.concat(compared.fixed), scan.origin));
     schrijf('report-en.html', renderReport({ scan, cases, tests, compared, previousRun: vorigeScan?.scannedAt, unchecked, vorigeModus: vorigeScan?.modus || null, dekking: norm.dekking(scan, findings, tests) }));
@@ -716,6 +762,9 @@ async function runPortaal(url, o = {}) {
   const hostDir = K.hostDirVan(url, true); const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const runDir = path.join(hostDir, stamp); const previous = K.vorigeRun(hostDir, stamp);
   const interactief = o.interactief ?? V.interactief();
+  // Eén keer per portal gevraagd en dan onthouden; op de opdrachtregel met --zonder-schermlezers of --met-schermlezers.
+  let schermlezers = o.schermlezers;
+  if (schermlezers === undefined && interactief && !INST.lees(hostDir).schermlezers) schermlezers = await V.jaNee('Ondersteunt deze portal schermlezers? Zegt de eigenaar bewust nee, dan staan die punten apart en tellen ze niet mee in de score.', true);
   if (!interactief && !o.aanmelden) throw new Error('Een portalkeuring vraagt een terminal: je meldt je zelf aan.');
   console.log('PORTALKEURING: je meldt je zelf aan; daarna kijkt de tool alleen en blokkeert ze alles wat iets kan wijzigen.');
   if (o.actief) console.log('Met actieve controles: op het einde ook leesvragen zonder aanmelding, één leesvraag met een vreemde herkomst, en afmelden.');
@@ -732,11 +781,12 @@ async function runPortaal(url, o = {}) {
   const g = scan.security.meldingen.filter((m) => m.dringend); if (g.length) console.log(`\n   !! DEZELFDE DAG MELDEN aan de eigenaar:\n${g.map((m) => `      - ${m.titel}`).join('\n')}\n`);
 
   console.log('3/3 Rapport');
+  if (schermlezers !== undefined) INST.bewaar(hostDir, { schermlezers: schermlezers ? INST.WEL : INST.NIET });
   const { findings, tests, cases, compared } = await rapporteer(scan, { hostDir, runDir, previous });
   if (findings.some((f) => f.key.endsWith('zonder-aanmelden'))) console.log('\n   !! DEZELFDE DAG MELDEN aan de eigenaar: de portal toont gegevens zonder aanmelding.\n');
   console.log(`\nKlaar. ${scan.pages.length} schermen, ${findings.length} bevindingen${previous ? `, ${compared.fixed.length} hersteld sinds vorige keuring` : ''}.\nRapport: ${path.join(runDir, 'rapport.pdf')}\nSamenvatting: ${path.join(runDir, 'samenvatting.pdf')}\nTickets: ${path.join(runDir, 'bevindingen.csv')}\nEngels: report-en.pdf, summary-en.pdf en findings-en.csv in dezelfde map`);
   if (scan.portaal.geblokkeerd.length) console.log(`Tegengehouden verzoeken: ${scan.portaal.geblokkeerd.slice(0, 8).join(', ')}`);
-  return { runDir, findings, tests, cases, scan };
+  return { runDir, findings, tests, cases, scan, compared };
 }
 
-module.exports = { runPortaal, rapporteer, portaalScan, portaalTests, portaalBevindingen, schoonAdres, schoonUrl, schoon, leesVersie, stackPlaats };
+module.exports = { runPortaal, rapporteer, portaalScan, portaalTests, portaalBevindingen, schoonAdres, schoonUrl, schoon, leesVersie, stackPlaats, nietOpgevangen, voegSoftwareSamen, ZONDER_TEKST };
