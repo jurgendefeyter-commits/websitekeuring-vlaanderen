@@ -609,6 +609,7 @@ const NIET_VOOR_PORTAAL = /^(home-contact|home-tekst|kopiepaginas|sitemap|taakpa
 // Teksten van de gewone keuring spreken over "uw site" en "de koppeling": bij een portal is dat de portal en haar API.
 const portaalTaal = (t) => (t == null ? t : huidig() === 'en' ? String(t).replace(/The integration behind your site/g, 'The API behind the portal').replace(/\bThe integration\b/g, 'The API').replace(/\bthe integration\b/g, 'the API').replace(/\byour (web)?site\b/g, 'the portal') : String(t).replace(/De koppeling achter uw site/g, 'De API achter de portal').replace(/\bDe koppeling\b/g, 'De API').replace(/\bde koppeling\b/g, 'de API').replace(/\buw site\b/g, 'de portal'));
 
+const PDF_SCHAAL = 0.8; // het technische rapport van een portal op 80%: de brede tabellen passen dan op de pagina
 // Stap 3: van een scan naar bevindingen, tickets en de rapporten. Staat los van de scan, zodat een bewaarde scan
 // opnieuw opgemaakt kan worden zonder opnieuw aan te melden (src/heropmaak.js).
 // De scan voor het Engelse rapport: dezelfde gegevens, met de vaste woorden die de tool zelf in de scan zette vertaald
@@ -698,7 +699,7 @@ async function opmaak(scan, { hostDir, runDir, previous = null, bewaarScan = tru
     schrijf('findings-en.csv', norm.csvBijlage(compared.current.concat(compared.fixed), scan.origin));
     schrijf('report-en.html', renderReport({ scan, cases, tests, compared, previousRun: vorigeScan?.scannedAt, unchecked, vorigeModus: vorigeScan?.modus || null, dekking: norm.dekking(scan, findings, tests) }));
     await K.writeSummary(runDir, data(previous ? lees('scores.json') : null), { html: 'summary-en.html', pdf: 'summary-en.pdf', scores: null });
-    await K.writeReportPdf(runDir, 'report-en.html', 'report-en.pdf');
+    await K.writeReportPdf(runDir, 'report-en.html', 'report-en.pdf', PDF_SCHAAL);
     return { findings, tests, cases, compared };
   }
   if (bewaarScan) schrijf('scan.json', scan);
@@ -706,7 +707,7 @@ async function opmaak(scan, { hostDir, runDir, previous = null, bewaarScan = tru
   schrijf('rapport.html', renderReport({ scan, cases, tests, compared, previousRun: vorigeScan?.scannedAt, unchecked, vorigeModus: vorigeScan?.modus || null, dekking: norm.dekking(scan, findings, tests) }));
   // Wat aanvaard of verwacht is, telt niet mee in de score en staat niet bij "wat er moet gebeuren".
   await K.writeSummary(runDir, data(previous ? lees('scores.json') : null));
-  await K.writeReportPdf(runDir);
+  await K.writeReportPdf(runDir, 'rapport.html', 'rapport.pdf', PDF_SCHAAL);
   return { findings, tests, cases, compared };
 }
 

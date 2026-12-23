@@ -44,6 +44,19 @@ const run = async (extra, poort, vooraf = null, opties = {}) => {
   } finally { srv.kill(); if (!process.env.BEWAAR_RUNS) fs.rmSync(path.join(__dirname, `../runs/localhost_${poort}_portaal`), { recursive: true, force: true }); }
 };
 const inhoud = (r) => JSON.stringify([r.scan, r.findings, r.tests]);
+// Opmaak: geen tabel mag breder zijn dan de pagina (A4 met 14 mm marge, gedrukt op 80%, is 860 px), ook niet met lange adressen in de stappen
+// van een testcase. Anders snijdt de PDF de laatste kolommen af.
+const teBreed = async (html) => {
+  const { chromium } = require('playwright'); const b = await chromium.launch();
+  try {
+    const p = await b.newPage({ viewport: { width: 860, height: 1000 } }); await p.setContent(html); await p.emulateMedia({ media: 'print' });
+    return await p.evaluate(() => {
+      document.querySelectorAll('details').forEach((d) => { d.open = true; });
+      for (const ul of document.querySelectorAll('details > ul')) for (let i = 0; i < 12; i++) { const li = document.createElement('li'); li.textContent = `GET dev-k8s-observations.example.test/observations/range/AnomalyObservation/:id/:id/${i}: 401`; ul.appendChild(li); }
+      return [...document.querySelectorAll('table')].filter((t) => t.getBoundingClientRect().width > 861).map((t) => `${(t.querySelector('tr')?.innerText || '').replace(/\s+/g, ' ').slice(0, 40)}: ${Math.round(t.getBoundingClientRect().width)} px`);
+    });
+  } finally { await b.close(); }
+};
 const hoofd = (r) => r.scan.pages.filter((p) => !p.sub); // zonder tabbladen en detailschermen
 // Engels rapport: wat er na het weglaten van namen en adressen uit de portal zelf nog aan Nederlandse woorden staat.
 const NL_WOORD = new Set('het niet geen voor naar wordt worden zijn deze ook bij nog zonder dat alleen elke elk kunnen moet werd werden heeft hebben scherm schermen keuring herkeuring gegevens aanmelden afmelden aanmelding bevinding bevindingen gecontroleerd beoordelen een met van uit aan als maar wel door om onder kan de niets gemeten toont gevonden leesvraag gegevensvraag herkomst sessie antwoord bekeken meting gebruiker gebruikers tabblad tabbladen rij versie lek lekken wachtwoord sleutel veld velden knop knoppen hersteld opnieuw tijdens omdat waar wat wie hoe welke tot na vanaf binnen buiten op of en is te er die'.split(' '));
@@ -75,6 +88,7 @@ test('testportal met fouten: fouten gevonden, niets gewijzigd, geen namen bewaar
   // Knoppen zonder naam op de helft van de schermen of meer (en minstens drie) wegen als Medium; de tekst zegt op hoeveel schermen.
   const zonderNaam = r.scan.pages.filter((p) => p.knoppenZonderNaam || p.veldenZonderNaam).length; const namen = r.findings.find((f) => f.key === 'portaal|namen');
   assert.strictEqual(namen.prioriteit, zonderNaam >= 3 && zonderNaam * 2 >= r.scan.pages.length ? 'middel' : 'laag'); assert.ok(/staan knoppen of velden zonder naam \(\d+ in totaal\)/.test(namen.klant), namen.klant);
+  assert.deepStrictEqual([...await teBreed(r.rapport), ...await teBreed(r.en.rapport)], [], 'geen tabel breder dan de pagina');
   // Opmaak: een ticket mag over twee pagina's lopen (geen halflege pagina's) en adressen breken na een schuine streep, niet midden in een woord.
   assert.ok(!/word-break:break-all/.test(r.rapport) && !/\.tk\{[^}]*break-inside:avoid/.test(r.rapport) && /"mono adr">\/app\/<wbr>buildings</.test(r.rapport));
   assert.ok(!/peeters|Peeters|test-portaal/.test(inhoud(r) + r.csv + r.rapport));

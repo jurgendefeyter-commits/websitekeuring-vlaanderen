@@ -32,12 +32,14 @@ async function writeSummary(runDir, data, naam = { html: 'samenvatting.html', pd
 
 // Technisch rapport als PDF. Zo hoeft niemand het via de browser af te drukken: die zet anders
 // het lokale bestandspad (met de gebruikersnaam) en de datum in de kop- en voettekst.
-async function writeReportPdf(runDir, html = 'rapport.html', pdf = 'rapport.pdf') {
+// schaal: een portalrapport heeft brede tabellen en wordt op 80% gedrukt (de pagina is dan 860 px breed in plaats van 688).
+// Zonder vaste schaal verkleint de browser zelf zodra iets te breed is, en snijdt hij af wat dan nog niet past.
+async function writeReportPdf(runDir, html = 'rapport.html', pdf = 'rapport.pdf', schaal = 1) {
   const { chromium } = require('playwright'); const b = await chromium.launch();
   const p = await b.newPage(); await p.goto(pathToFileURL(path.resolve(runDir, html)).href);
   await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
   // Alleen een paginanummer onderaan: de standaardkop van de browser zou het lokale pad en de datum tonen.
-  await p.pdf({ path: path.join(runDir, pdf), format: 'A4', printBackground: true, preferCSSPageSize: true, displayHeaderFooter: true, headerTemplate: '<span></span>',
+  await p.pdf({ path: path.join(runDir, pdf), format: 'A4', printBackground: true, preferCSSPageSize: true, scale: schaal, displayHeaderFooter: true, headerTemplate: '<span></span>',
     footerTemplate: '<div style="width:100%;text-align:center;font-size:8px;color:#8a92a3"><span class="pageNumber"></span> / <span class="totalPages"></span></div>' }); await b.close();
 }
 

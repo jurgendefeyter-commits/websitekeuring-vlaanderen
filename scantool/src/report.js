@@ -42,7 +42,8 @@ img.logo{height:40px;width:auto;display:block;margin-bottom:14px}.eyebrow{font-s
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}
 th,td{text-align:left;min-width:70px;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#eef1f5;font-weight:600;font-size:13px}
 tr:last-child td{border-bottom:0}code,.mono{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}td.adr{min-width:150px}td.adr.lang{min-width:215px}
-tr{break-inside:avoid}tr:has(th){break-after:avoid}h2,h3{break-after:avoid}details>ul{columns:3;column-gap:24px;margin:6px 0;padding-left:18px}
+.tk tr{break-inside:avoid}tr:has(th){break-after:avoid}h2,h3{break-after:avoid}td,th{overflow-wrap:break-word}
+details>ul{margin:6px 0;padding:0;list-style:none}details>ul li{display:inline-block;vertical-align:top;min-width:33.3%;max-width:100%;padding:1px 12px 1px 12px;text-indent:-10px;overflow-wrap:anywhere}table:has(details>ul) td:last-child{min-width:150px}details>ul li::before{content:"• "}td.vld{overflow-wrap:anywhere}
 .b,.s{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
 .b-hoog{background:#fde2e1;color:#9b1c1c}.b-middel{background:#fdefd8;color:#8a4b00}.b-laag{background:#e6eef7;color:#1f4f7a}.b-te-beoordelen{background:#eceef2;color:#4a5160}
 .s-nieuw{background:#fde2e1;color:#9b1c1c}.s-open{background:#fdefd8;color:#8a4b00}.s-hersteld{background:#dcf3e3;color:#1c6b3a}.s-gevonden{background:#eceef2;color:#4a5160}
@@ -191,7 +192,7 @@ function apiSection(scan) {
   return L`<h2>API-inventaris (bijlage)</h2>
 <p class="meta">Koppelingen (API's) die de site zelf gebruikt of over zichzelf publiceert. Alleen gelezen wat ${scan.modus === 'portaal' ? L`de portal zelf opvroeg na aanmelding` : 'een gewone bezoeker krijgt'}: niets geraden, geen andere nummers geprobeerd, alleen veldnamen bewaard en geen waarden. "Openbaar bedoeld" vult de eigenaar in; openbaar bedoeld is geen bevinding.</p>
 ${inv.length ? L`<table><tr><th style="width:24%">Adres</th><th>Bron</th><th>Status</th><th style="width:20%">Velden</th><th>Opmerking</th><th>Openbaar bedoeld?</th></tr>
-${inv.map((r) => `<tr><td class="mono adr lang">${zacht(r.adres)}</td><td>${esc(V(r.bron))}</td><td>${esc(r.status ?? '–')}</td><td>${esc((r.velden || []).join(', ') || '–')}</td><td>${esc((r.opmerkingen || []).map(V).join('; ') || '–')}</td><td>${esc(V(r.openbaarBedoeld))}</td></tr>`).join('')}</table>` : ''}
+${inv.map((r) => `<tr><td class="mono adr lang">${zacht(r.adres)}</td><td>${esc(V(r.bron))}</td><td>${esc(r.status ?? '–')}</td><td class="vld">${esc((r.velden || []).join(', ') || '–')}</td><td>${esc((r.opmerkingen || []).map(V).join('; ') || '–')}</td><td>${esc(V(r.openbaarBedoeld))}</td></tr>`).join('')}</table>` : ''}
 ${g.apiPluginKoppelingen?.length ? `<p class="meta">Koppelingen van plugins in /wp-json/: ${esc(g.apiPluginKoppelingen.join(', '))}.</p>` : ''}
 ${ext.length ? L`<p class="meta">Externe diensten die de browser aanroept: ${esc(ext.map((x) => x.dienst + (x.sleutels.length ? L` (sleutel ${x.sleutels.join(', ')})` : '')).join(', '))}. Deze diensten zelf vallen buiten de keuring.</p>` : ''}
 ${prot.length ? L`<p class="meta">Beschermingslagen herkend: ${esc(prot.join(', '))}.</p>` : ''}`;
